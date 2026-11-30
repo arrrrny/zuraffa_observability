@@ -1,0 +1,241 @@
+{
+  "id": "2026-11-30-201917",
+  "generated_at": "2026-11-30T17:19:17.961228Z",
+  "language": "en",
+  "pages": [
+    {
+      "slug": "1-overview-opentelemetry-for-zuraffa-without-the-heavy-dependency",
+      "title": "Overview: OpenTelemetry for Zuraffa Without the Heavy Dependency",
+      "file": "1-overview-opentelemetry-for-zuraffa-without-the-heavy-dependency.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "2-quick-start-from-pubspec-to-your-first-exported-span",
+      "title": "Quick Start: From pubspec to Your First Exported Span",
+      "file": "2-quick-start-from-pubspec-to-your-first-exported-span.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "3-one-call-otlp-export-with-enableotelreporting",
+      "title": "One-Call OTLP Export with enableOtelReporting",
+      "file": "3-one-call-otlp-export-with-enableotelreporting.md",
+      "section": "Get Started",
+      "group": "First Wins",
+      "level": "Beginner"
+    },
+    {
+      "slug": "4-tracing-business-operations-with-oteltracer",
+      "title": "Tracing Business Operations with OtelTracer",
+      "file": "4-tracing-business-operations-with-oteltracer.md",
+      "section": "Get Started",
+      "group": "First Wins",
+      "level": "Beginner"
+    },
+    {
+      "slug": "5-automatic-use-case-spans-with-telemetryhook-filtering",
+      "title": "Automatic Use-Case Spans with TelemetryHook Filtering",
+      "file": "5-automatic-use-case-spans-with-telemetryhook-filtering.md",
+      "section": "Get Started",
+      "group": "First Wins",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "6-capturing-uncaught-errors-with-installglobalerrorcapture",
+      "title": "Capturing Uncaught Errors with installGlobalErrorCapture",
+      "file": "6-capturing-uncaught-errors-with-installglobalerrorcapture.md",
+      "section": "Get Started",
+      "group": "First Wins",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "7-boot-ordering-for-a-flutter-app-inside-the-capture-zone",
+      "title": "Boot Ordering for a Flutter App Inside the Capture Zone",
+      "file": "7-boot-ordering-for-a-flutter-app-inside-the-capture-zone.md",
+      "section": "Get Started",
+      "group": "First Wins",
+      "level": "Advanced"
+    },
+    {
+      "slug": "8-sibling-core-checkout-and-dependency-override-resolution",
+      "title": "Sibling Core Checkout and Dependency Override Resolution",
+      "file": "8-sibling-core-checkout-and-dependency-override-resolution.md",
+      "section": "Get Started",
+      "group": "Development Environment",
+      "level": "Beginner"
+    },
+    {
+      "slug": "9-running-the-real-ci-gate-locally-with-local_ci-sh",
+      "title": "Running the Real CI Gate Locally with local_ci.sh",
+      "file": "9-running-the-real-ci-gate-locally-with-local_ci-sh.md",
+      "section": "Get Started",
+      "group": "Development Environment",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "10-spec-driven-workflow-extensions-and-agent-skills",
+      "title": "Spec-Driven Workflow, Extensions, and Agent Skills",
+      "file": "10-spec-driven-workflow-extensions-and-agent-skills.md",
+      "section": "Get Started",
+      "group": "Development Environment",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "11-releasing-to-pub-dev-under-the-fleet-mono-version-policy",
+      "title": "Releasing to pub.dev Under the Fleet Mono Version Policy",
+      "file": "11-releasing-to-pub-dev-under-the-fleet-mono-version-policy.md",
+      "section": "Get Started",
+      "group": "Development Environment",
+      "level": "Advanced"
+    },
+    {
+      "slug": "12-why-this-package-exists-seam-ownership-in-core-versus-companion",
+      "title": "Why This Package Exists: Seam Ownership in Core Versus Companion",
+      "file": "12-why-this-package-exists-seam-ownership-in-core-versus-companion.md",
+      "section": "Deep Dive",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "13-the-sealed-facade-why-consumers-never-import-an-otel-package",
+      "title": "The Sealed Facade: Why Consumers Never Import an OTel Package",
+      "file": "13-the-sealed-facade-why-consumers-never-import-an-otel-package.md",
+      "section": "Deep Dive",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "14-module-responsibilities-and-dependency-direction",
+      "title": "Module Responsibilities and Dependency Direction",
+      "file": "14-module-responsibilities-and-dependency-direction.md",
+      "section": "Deep Dive",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "15-the-dartastic-migration-replacing-the-workiva-opentelemetry-shim",
+      "title": "The dartastic Migration: Replacing the Workiva opentelemetry Shim",
+      "file": "15-the-dartastic-migration-replacing-the-workiva-opentelemetry-shim.md",
+      "section": "Deep Dive",
+      "level": "Advanced"
+    },
+    {
+      "slug": "16-span-lifecycle-startspan-versus-trace-and-tracesync-activation",
+      "title": "Span Lifecycle: startSpan Versus trace and traceSync Activation",
+      "file": "16-span-lifecycle-startspan-versus-trace-and-tracesync-activation.md",
+      "section": "Deep Dive",
+      "group": "Tracing and Ambient Context",
+      "level": "Advanced"
+    },
+    {
+      "slug": "17-zone-scoped-ambient-context-and-concurrent-trace-isolation",
+      "title": "Zone-Scoped Ambient Context and Concurrent Trace Isolation",
+      "file": "17-zone-scoped-ambient-context-and-concurrent-trace-isolation.md",
+      "section": "Deep Dive",
+      "group": "Tracing and Ambient Context",
+      "level": "Advanced"
+    },
+    {
+      "slug": "18-stamping-artifacts-with-active-trace-and-span-identifiers",
+      "title": "Stamping Artifacts with Active Trace and Span Identifiers",
+      "file": "18-stamping-artifacts-with-active-trace-and-span-identifiers.md",
+      "section": "Deep Dive",
+      "group": "Tracing and Ambient Context",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "19-mapping-appfailure-types-to-spans-and-attributes",
+      "title": "Mapping AppFailure Types to Spans and Attributes",
+      "file": "19-mapping-appfailure-types-to-spans-and-attributes.md",
+      "section": "Deep Dive",
+      "group": "Failure Reporting and Export Pipelines",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "20-sdk-bootstrap-batchspanprocessor-and-the-otlp-http-exporter",
+      "title": "SDK Bootstrap, BatchSpanProcessor, and the OTLP HTTP Exporter",
+      "file": "20-sdk-bootstrap-batchspanprocessor-and-the-otlp-http-exporter.md",
+      "section": "Deep Dive",
+      "group": "Failure Reporting and Export Pipelines",
+      "level": "Advanced"
+    },
+    {
+      "slug": "21-the-logger-to-otlp-logs-pipeline-and-remoteloglevel",
+      "title": "The Logger to OTLP Logs Pipeline and remoteLogLevel",
+      "file": "21-the-logger-to-otlp-logs-pipeline-and-remoteloglevel.md",
+      "section": "Deep Dive",
+      "group": "Failure Reporting and Export Pipelines",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "22-retry-policies-queue-bounds-and-dispose-time-flush-guarantees",
+      "title": "Retry Policies, Queue Bounds, and Dispose-Time Flush Guarantees",
+      "file": "22-retry-policies-queue-bounds-and-dispose-time-flush-guarantees.md",
+      "section": "Deep Dive",
+      "group": "Failure Reporting and Export Pipelines",
+      "level": "Advanced"
+    },
+    {
+      "slug": "23-forking-the-zone-how-escaped-errors-reach-both-logs-and-spans",
+      "title": "Forking the Zone: How Escaped Errors Reach Both Logs and Spans",
+      "file": "23-forking-the-zone-how-escaped-errors-reach-both-logs-and-spans.md",
+      "section": "Deep Dive",
+      "group": "Global Error Capture Funnel",
+      "level": "Advanced"
+    },
+    {
+      "slug": "24-the-binding-zone-ordering-invariant-and-the-zone-mismatch-failure",
+      "title": "The Binding-Zone Ordering Invariant and the Zone Mismatch Failure",
+      "file": "24-the-binding-zone-ordering-invariant-and-the-zone-mismatch-failure.md",
+      "section": "Deep Dive",
+      "group": "Global Error Capture Funnel",
+      "level": "Advanced"
+    },
+    {
+      "slug": "25-in-memory-capture-and-assert-with-oteladapter",
+      "title": "In-Memory Capture-and-Assert with OtelAdapter",
+      "file": "25-in-memory-capture-and-assert-with-oteladapter.md",
+      "section": "Deep Dive",
+      "group": "Testing and Verification",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "26-the-sealed-test-seam-and-the-process-wide-sdk-singleton",
+      "title": "The Sealed Test Seam and the Process-Wide SDK Singleton",
+      "file": "26-the-sealed-test-seam-and-the-process-wide-sdk-singleton.md",
+      "section": "Deep Dive",
+      "group": "Testing and Verification",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "27-zone-context-parity-guarantees-and-their-test-proofs",
+      "title": "Zone-Context Parity Guarantees and Their Test Proofs",
+      "file": "27-zone-context-parity-guarantees-and-their-test-proofs.md",
+      "section": "Deep Dive",
+      "group": "Testing and Verification",
+      "level": "Advanced"
+    },
+    {
+      "slug": "28-integration-testing-against-a-live-otlp-collector",
+      "title": "Integration Testing Against a Live OTLP Collector",
+      "file": "28-integration-testing-against-a-live-otlp-collector.md",
+      "section": "Deep Dive",
+      "group": "Testing and Verification",
+      "level": "Advanced"
+    },
+    {
+      "slug": "29-public-api-surface-and-re-exported-value-types",
+      "title": "Public API Surface and Re-Exported Value Types",
+      "file": "29-public-api-surface-and-re-exported-value-types.md",
+      "section": "Deep Dive",
+      "group": "Reference",
+      "level": "Beginner"
+    },
+    {
+      "slug": "30-span-and-log-attribute-naming-conventions",
+      "title": "Span and Log Attribute Naming Conventions",
+      "file": "30-span-and-log-attribute-naming-conventions.md",
+      "section": "Deep Dive",
+      "group": "Reference",
+      "level": "Intermediate"
+    }
+  ]
+}
