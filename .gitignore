@@ -1,0 +1,2 @@
+# Build state — machine-local, churns on every pub get / test run.
+.dart_tool/

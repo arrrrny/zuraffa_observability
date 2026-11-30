@@ -129,7 +129,9 @@ class ScraperTelemetry {
   /// Each attempt span is tagged with `retry.attempt` (1-based) and the
   /// low-cardinality `retry.bucket`. A failure is retried only while it is
   /// retryable (per the [ScraperFailure] taxonomy) and attempts remain; the
-  /// last failure is rethrown.
+  /// last failure is rethrown. [maxRetries] counts retries after the initial
+  /// attempt, so `maxRetries: 3` runs up to 4 attempts (1 initial + 3
+  /// retries) before rethrowing.
   Future<T> retry<T>({
     required String operation,
     required int maxRetries,
