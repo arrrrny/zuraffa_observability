@@ -87,7 +87,9 @@ class ZuraffaObservability {
   ///   with `exception.type` / `exception.message` / `exception.stacktrace`
   ///   attributes; and
   /// - when [reportUncaughtAsSpan] is true (the default), it is *also*
-  ///   reported as an [UnknownFailure] through [FailureReporterRegistry] so it
+  ///   reported as an [AppFailure] (classified by `AppFailure.from`, an
+  ///   [UnexpectedFailure] for an unknown error) through
+  ///   [FailureReporterRegistry] so it
   ///   becomes a `failure.*` span via the registered [OtelFailureReporter].
   ///
   /// The returned [Zone] is the guarded zone: run the app (or its
@@ -139,7 +141,7 @@ class ZuraffaObservability {
 
     if (reportUncaughtAsSpan) {
       FailureReporterRegistry.instance.reportFailure(
-        UnknownFailure.from(error, stackTrace),
+        AppFailure.from(error, stackTrace),
       );
     }
   }

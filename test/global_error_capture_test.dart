@@ -166,12 +166,13 @@ void main() {
       'a reported failure entry is produced when the span flag is on',
       () async {
         // reportUncaughtAsSpan defaults to true: the uncaught error is routed
-        // through FailureReporterRegistry as an UnknownFailure, which the
-        // registered OtelFailureReporter turns into a `failure.*` span. We
+        // through FailureReporterRegistry as an AppFailure (an
+        // UnexpectedFailure for an unknown error), which the registered
+        // OtelFailureReporter turns into a `failure.*` span. We
         // assert that a failure report actually reached a registered reporter —
         // the registry is the single gate this flag controls — instead of
         // re-reading the SEVERE log path that test 1 already covers.
-        final error = ArgumentError('boom-as-failure');
+        final error = Exception('boom-as-failure');
         final zone = await ZuraffaObservability.installGlobalErrorCapture();
         zone.run(() {
           scheduleMicrotask(() => throw error);
@@ -184,7 +185,7 @@ void main() {
         await Zuraffa.flushFailureReports();
 
         final reported = failureReporter.reports.where(
-          (r) => r.failure is UnknownFailure,
+          (r) => r.failure is UnexpectedFailure,
         );
         expect(
           reported,
@@ -196,8 +197,10 @@ void main() {
         );
         final report = reported.first;
         expect(report.failure.message, contains('boom-as-failure'));
+        // v8 carries the originating stack trace on the UnexpectedFailure as a
+        // string (AppFailure.from folds it in), not on the FailureReport.
         expect(
-          report.failure.stackTrace ?? report.stackTrace,
+          (report.failure as UnexpectedFailure).stackTrace,
           isNotNull,
           reason: 'the report must carry the originating stack trace',
         );

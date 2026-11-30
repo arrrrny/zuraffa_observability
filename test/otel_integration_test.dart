@@ -23,7 +23,7 @@ void main() {
       await registry.reset();
     });
 
-    test('sends a single ServerFailure span to the collector', () async {
+    test('sends a single network failure span to the collector', () async {
       // Configure with no automatic flush — we'll flush manually
       registry.configure(
         flushInterval: const Duration(hours: 1),
@@ -38,7 +38,10 @@ void main() {
       );
 
       registry.reportFailure(
-        ServerFailure('Integration test: server error', statusCode: 500),
+        AppFailure.network(
+          message: 'Integration test: server error',
+          statusCode: 500,
+        ),
         stackTrace: StackTrace.current,
         attributes: {'test.name': 'single_server_failure'},
       );
@@ -47,7 +50,7 @@ void main() {
       await registry.flush();
 
       // If we got here without throwing, the collector accepted the trace
-      print('✅ Single ServerFailure span exported successfully');
+      print('✅ Single network failure span exported successfully');
     });
 
     test('sends multiple failure types in a batch', () async {
@@ -63,28 +66,35 @@ void main() {
         ),
       );
 
-      // Report a variety of failure types
+      // Report a variety of failure types across the v8 AppFailure union.
       final failures = <AppFailure>[
-        ServerFailure('Server down', statusCode: 503),
-        NetworkFailure('Connection refused'),
-        ValidationFailure(
-          'Invalid email',
-          fieldErrors: {
-            'email': ['Must be a valid email address'],
-          },
+        AppFailure.network(message: 'Server down', statusCode: 503),
+        AppFailure.network(message: 'Connection refused'),
+        AppFailure.boundaryViolation(
+          message: 'Invalid email',
+          violations: const [
+            FieldViolation(
+              path: '/email',
+              expected: 'a valid email address',
+              actual: 'not-an-email',
+            ),
+          ],
         ),
-        NotFoundFailure(
-          'User not found',
+        AppFailure.notFound(
+          message: 'User not found',
           resourceType: 'User',
           resourceId: 'usr-404',
         ),
-        UnauthorizedFailure('Token expired'),
-        TimeoutFailure(
-          'DB query timed out',
+        AppFailure.policyDenied(
+          message: 'Token expired',
+          reason: 'unauthorized',
+        ),
+        AppFailure.timeout(
+          message: 'DB query timed out',
           timeout: const Duration(seconds: 30),
         ),
-        CacheFailure('Cache read failed'),
-        UnknownFailure('Something unexpected happened'),
+        AppFailure.storage(message: 'Cache read failed', layer: 'cache'),
+        AppFailure.unexpected(message: 'Something unexpected happened'),
       ];
 
       for (final failure in failures) {
@@ -103,31 +113,10 @@ void main() {
       print('✅ ${failures.length} failure spans exported successfully');
     });
 
-    test('UseCase auto-reports to real collector', () async {
-      registry.configure(
-        flushInterval: const Duration(hours: 1),
-        retryPolicy: const NoRetryPolicy(),
-      );
-
-      await registry.register(
-        OtelFailureReporter(
-          collectorEndpoint: collectorEndpoint,
-          serviceName: 'zuraffa-integration-test',
-        ),
-      );
-
-      // Create a UseCase that always fails
-      final useCase = _AlwaysFailsUseCase();
-      final result = await useCase('trigger');
-
-      // Verify the UseCase returned a Failure result
-      expect(result.isFailure, isTrue);
-
-      // Flush — the UseCase should have auto-reported this failure
-      await registry.flush();
-
-      print('✅ UseCase auto-reported failure span exported successfully');
-    });
+    // The v7 "UseCase auto-reports to the registry" path was a Hook feature;
+    // the v8 UseCase returns a Result and no longer reports to
+    // FailureReporterRegistry itself, so that scenario is no longer this
+    // package's to assert. The reporter's export path is covered above.
 
     test('handles collector down gracefully with NoRetryPolicy', () async {
       registry.configure(
@@ -144,7 +133,7 @@ void main() {
       );
 
       registry.reportFailure(
-        ServerFailure('This should fail to export'),
+        AppFailure.network(message: 'This should fail to export'),
         attributes: {'test.name': 'collector_down'},
       );
 
@@ -172,7 +161,7 @@ void main() {
       );
 
       registry.reportFailure(
-        NetworkFailure('Retry test'),
+        AppFailure.network(message: 'Retry test'),
         attributes: {'test.name': 'retry_policy'},
       );
 
@@ -192,7 +181,10 @@ void main() {
 
       // Report via registry (as UseCases would)
       FailureReporterRegistry.instance.reportFailure(
-        ServerFailure('Via Zuraffa convenience API', statusCode: 422),
+        AppFailure.network(
+          message: 'Via Zuraffa convenience API',
+          statusCode: 422,
+        ),
         attributes: {'test.name': 'zuraffa_convenience'},
       );
 
@@ -202,12 +194,4 @@ void main() {
       print('✅ Zuraffa convenience API exported successfully');
     });
   });
-}
-
-/// A UseCase that always throws — used to verify auto-reporting.
-class _AlwaysFailsUseCase extends UseCase<String, String> {
-  @override
-  Future<String> execute(String params, CancelToken? cancelToken) async {
-    throw ServerFailure('UseCase integration test failure', statusCode: 500);
-  }
 }
