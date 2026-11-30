@@ -46,7 +46,12 @@ expensive than it needed to be.
   `installGlobalErrorCapture(...)` arms the pure-Dart uncaught-error funnel
 - `OtelTracer` — OpenTelemetry tracer wrapper
 - `OtelFailureReporter` — reports use-case failures to otel
-- `TelemetryHook` — hook-instrumented pipeline spans
+- `ScraperTelemetry` (v8) — causal `TelemetrySpan`s + exactly-once
+  `ZfaCostLedger` cost for the scraper's onion stages (intent, transport,
+  parser, cache, artifact, UI-patch), with strict redaction and a stable
+  failure taxonomy
+- `InMemoryTelemetrySpanExporter` — in-memory mock exporter for tests
+- `ZikZakTelemetryFixture` — a real ZikZak-shaped telemetry fixture
 
 ## Install
 
@@ -54,7 +59,7 @@ expensive than it needed to be.
 dart pub add zuraffa_observability
 ```
 
-Requires `zuraffa: ^7.6.1`.
+Requires `zuraffa: 8.0.0-dev.1`.
 
 ## Usage
 
@@ -166,19 +171,10 @@ no new export path.
 This repository is a standalone split from the core `zuraffa` monorepo
 (issue [#1690](https://github.com/arrrrny/zuraffa/issues/1690) §4) with full
 git history preserved. Its `pubspec.yaml` declares a hosted
-`zuraffa: ^7.6.1` constraint plus a `dependency_overrides` entry resolving
-`zuraffa` to the local core checkout — so a sibling checkout of
-[arrrrny/zuraffa](https://github.com/arrrrny/zuraffa) at `../zuraffa` is
-required for `dart pub get`, `dart analyze`, and `dart test`:
+`zuraffa: 8.0.0-dev.1` constraint (the v8 line); the package builds against
+the published `zuraffa` with no local `dependency_overrides`.
 
-```text
-~/Developer/
-├── zuraffa/                # core checkout (any branch)
-└── zuraffa_observability/  # this repository
-```
-
-CI provides that sibling checkout automatically. See
-[PUBLISH.md](PUBLISH.md) before releasing.
+See [PUBLISH.md](PUBLISH.md) before releasing.
 
 ## Links
 

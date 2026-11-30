@@ -1,3 +1,36 @@
+## 8.0.0-dev.1 - 2026-11-30
+
+- **8.0.0-dev.1** — the v8 scraper-observability line (issue
+  [#9](https://github.com/arrrrny/zuraffa_observability/issues/9),
+  `[OBS-V8-000]`). Moves the package onto `zuraffa: 8.0.0-dev.1` and connects
+  the core v8 primitives — `TelemetrySpan` (causal chain) and `ZfaCostLedger`
+  (self-counted cost) — to the scraper's onion stages.
+  - New `lib/src/v8/` module:
+    - `ScraperTelemetry` — opens a child `TelemetrySpan` per stage (intent,
+      transport, parser, cache, artifact, UI-patch), tags it with redacted
+      low-cardinality dimensions, and on the error path records the stable
+      `ScraperFailure` taxonomy instead of the raw error. `recordCostOnce`
+      meters cost **exactly once** per logical operation into the context's
+      `ZfaCostLedger`; `retry` emits one span per attempt with a `retry.bucket`
+      dimension.
+    - `TelemetryRedaction` — the single redaction choke point: URLs are reduced
+      to `scheme://host/path`, and credentials, cookies, order PII and raw page
+      content become `[REDACTED]`.
+    - `ScraperFailure` / `ScraperFailureKind` — a stable, low-cardinality
+      failure taxonomy (`cancelled`, `timeout`, `retry`, `parser`, `network`,
+      `offline`, `notFound`, `policy`, `storage`, `unknown`) with machine codes.
+    - `InMemoryTelemetrySpanExporter` — the in-memory mock exporter for tests.
+    - `ZikZakTelemetryFixture` + `runZikZakPriceHydration` — a real
+      ZikZak-shaped fixture: a listing-cache hit emits **no** fetch span; an
+      expired price emits **one** hydration span and **one** patch-commit
+      receipt; an offline stale read serves the stale price and records the
+      offline failure.
+  - **Breaking (major dev bump):** the v7 `Hook` system was removed in core
+    v8, so the Hook-based `TelemetryHook` is removed (onion middleware +
+    `TelemetryCostMiddleware` supersede it). `OtelFailureReporter` is ported to
+    the v8 `AppFailure` union (ten variants), and uncaught errors are reported
+    via `AppFailure.from` (an `UnexpectedFailure` for an unknown error).
+
 ## 7.6.1 - 2026-11-20
 
 7.6.1: pub.dev score improvements across the fleet — added a pana-recognized example/README.md to 12 packages (zuraffa_observability, session, storage, graphql, minio, tui, ffi, vendure, flutter, inappwebview, ocr, purchase); cleared all analyzer infos in zuraffa and zuraffa_flutter (deprecated flutter/material.dart -> material_ui, withOpacity -> withValues) for 50/50 static analysis.
