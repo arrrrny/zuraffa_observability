@@ -24,7 +24,7 @@ flowchart TD
     I -- "no" --> K["return silently"]
 ```
 
-Sources: [telemetry_hook.dart](lib/src/telemetry_hook.dart#L84-L169), [usecase.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/domain/usecase.dart#L60-L190)
+Sources: [telemetry_hook.dart](lib/src/telemetry_hook.dart#L84-L169), [usecase.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/domain/usecase.dart#L60-L190)
 
 ## Registering the Hook
 
@@ -74,7 +74,7 @@ flowchart LR
 
 The match is a plain string comparison against `HookContext.useCaseName`, which core populates as `'$runtimeType'`. That means the filter is **compile-time-unsafe**: renaming a use case class silently drops it from the whitelist or un-excludes it from the blacklist, with no analyzer support. If you need type-safe selection, filter narrowly and add a test that asserts the name is still present.
 
-Sources: [telemetry_hook.dart](lib/src/telemetry_hook.dart#L32-L109), [usecase.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/domain/usecase.dart#L84-L97)
+Sources: [telemetry_hook.dart](lib/src/telemetry_hook.dart#L32-L109), [usecase.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/domain/usecase.dart#L84-L97)
 
 ## What the Span Actually Contains
 
@@ -103,7 +103,7 @@ The hook's correctness is bounded by core's dispatch contract, and the boundarie
 
 The leak in rows two and three is a bounded-lifetime problem rather than a correctness one — an unended span is eventually discarded with its processor — but it means **cancelled use cases are invisible in your traces**. If cancellation coverage matters, pair the hook with an explicit `OtelTracer.instance.trace(...)` around the cancellation-prone call, or watch for the missing `usecase.phase=success|failure` attribute in your backend queries.
 
-Sources: [usecase.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/domain/usecase.dart#L108-L141), [stream_usecase.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/domain/stream_usecase.dart#L134-L137), [hook.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/hook.dart#L212-L268)
+Sources: [usecase.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/domain/usecase.dart#L108-L141), [stream_usecase.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/domain/stream_usecase.dart#L134-L137), [hook.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/hook.dart#L212-L268)
 
 ## Parenting: the Use-Case Span Is Not Ambient
 

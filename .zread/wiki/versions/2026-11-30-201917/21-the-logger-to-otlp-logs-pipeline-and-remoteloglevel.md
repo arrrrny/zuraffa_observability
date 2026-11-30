@@ -8,7 +8,7 @@ Sources: [otel_failure_reporter.dart](lib/src/otel_failure_reporter.dart#L80-L10
 
 That ownership split is drawn by vendor-typing, not by feature name. `OtelLogExporter` imports only `dart:async`, `dart:convert`, `package:http`, and `package:logging`, so despite the "Otel" prefix it carries no OTel type and stays in core; the companion's job is limited to constructing it and handing it to core's registry. The practical consequence for a reader of this package is that the log pipeline never appears as a module here — only as a constructor call inside the composition root.
 
-Sources: [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L1-L13), [facade.dart](lib/src/facade.dart#L38-L42)
+Sources: [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L1-L13), [facade.dart](lib/src/facade.dart#L38-L42)
 
 ```mermaid
 flowchart LR
@@ -38,11 +38,11 @@ Sources: [facade.dart](lib/src/facade.dart#L43-L76)
 
 Registration is a single-slot, dispose-on-replace contract. `Zuraffa.registerOtelLogExporter` disposes any previously registered exporter before storing the new one, and `Zuraffa.disposeFailureReporters` disposes the stored exporter and nulls the slot — so calling `enableOtelReporting(exportLogs: true)` twice does not leak a live subscription, and app shutdown flushes the log queue as part of the same teardown that flushes failure spans.
 
-Sources: [zuraffa.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/zuraffa.dart#L1029-L1049)
+Sources: [zuraffa.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/zuraffa.dart#L1029-L1049)
 
 Note also *which* URI the exporter receives: `collectorBaseEndpoint` is the same `collectorEndpoint` you pass for traces. The exporter rewrites the path in its constructor — a base ending in `/v1/traces` has that suffix swapped for `/v1/logs`, anything else gets `/v1/logs` appended (handling a trailing slash). One collector coordinate therefore feeds both signals without the caller repeating itself.
 
-Sources: [facade.dart](lib/src/facade.dart#L66-L75), [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L87-L101)
+Sources: [facade.dart](lib/src/facade.dart#L66-L75), [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L87-L101)
 
 | Parameter (via `enableOtelReporting`) | Type | Default | Role in the log path |
 | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ Sources: [facade.dart](lib/src/facade.dart#L66-L75), [otel_log_exporter.dart](..
 | `serviceName` | `String` | required | Becomes the `service.name` resource attribute |
 | `apiKey` | `String?` | `null` | Sent as `Authorization: Bearer <key>` |
 
-Sources: [facade.dart](lib/src/facade.dart#L43-L76), [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L329-L385)
+Sources: [facade.dart](lib/src/facade.dart#L43-L76), [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L329-L385)
 
 Because `ZuraffaLogLevel` and `OtelLogExporter` are **not** re-exported by this package's barrel, the `remoteLogLevel` argument you type at the call site resolves against `package:zuraffa/zuraffa.dart`. The barrel exports the facade and the OTel value types only, which keeps the sealed-facade promise intact while leaving the log vocabulary in core where its implementation lives.
 
@@ -62,11 +62,11 @@ Sources: [zuraffa_observability.dart](lib/zuraffa_observability.dart#L20-L47)
 
 `remoteLogLevel` is not a filter on the stream — it is the threshold used by a filter *inside* the subscription. `start()` converts the enum to a `logging` `Level` once, via `Zuraffa.toLevel`, then subscribes to `Logger.root.onRecord` and drops any record whose level is below that minimum, plus any record whose `loggerName` is exactly `'OtelLogExporter'` (the self-recursion guard, since the exporter logs its own export failures through that logger).
 
-Sources: [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L14-L21), [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L119-L135)
+Sources: [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L14-L21), [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L119-L135)
 
 Upstream of that sits a gate this package does not control. `package:logging` only publishes a record if it is loggable on the logger it was emitted from, and an unnamed logger inherits the root level — so `Logger.root.level` decides what ever reaches `onRecord`. Core sets that level in `enableLogging` / `disableLogging`, and `setEnvironment` calls one of the two based on `isDebugMode`. **`Zuraffa.disableLogging()` therefore silences remote log export as a side effect**, no matter how permissive `remoteLogLevel` is; the exporter is still subscribed, it simply never hears anything.
 
-Sources: [logger.dart](../../.pub-cache/hosted/pub.dev/logging-1.3.0/lib/src/logger.dart#L112-L126), [logger.dart](../../.pub-cache/hosted/pub.dev/logging-1.3.0/lib/src/logger.dart#L210-L213), [zuraffa.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/zuraffa.dart#L818-L833), [zuraffa.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/zuraffa.dart#L878-L889)
+Sources: [logger.dart](../../.pub-cache/hosted/pub.dev/logging-1.3.0/lib/src/logger.dart#L112-L126), [logger.dart](../../.pub-cache/hosted/pub.dev/logging-1.3.0/lib/src/logger.dart#L210-L213), [zuraffa.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/zuraffa.dart#L818-L833), [zuraffa.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/zuraffa.dart#L878-L889)
 
 | `remoteLogLevel` | `logging` `Level` (value) | Exported at minimum | OTel `severityNumber` |
 | --- | --- | --- | --- |
@@ -81,21 +81,21 @@ Sources: [logger.dart](../../.pub-cache/hosted/pub.dev/logging-1.3.0/lib/src/log
 | `shout` | `SHOUT` (1200) | SHOUT only | 21 (FATAL) |
 | `off` | `OFF` (2000) | effectively nothing | — |
 
-Sources: [zuraffa.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/zuraffa.dart#L742-L753), [zuraffa.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/zuraffa.dart#L834-L856), [level.dart](../../.pub-cache/hosted/pub.dev/logging-1.3.0/lib/src/level.dart#L27-L54), [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L387-L397)
+Sources: [zuraffa.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/zuraffa.dart#L742-L753), [zuraffa.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/zuraffa.dart#L834-L856), [level.dart](../../.pub-cache/hosted/pub.dev/logging-1.3.0/lib/src/level.dart#L27-L54), [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L387-L397)
 
 Two subtleties follow from the table. First, the mapping is many-to-one on the wire: `FINE` and `FINER` both surface as `severityNumber` 5, and `CONFIG` and `INFO` both as 9, so a dashboard cannot distinguish them — only `severityText` (the Dart level name) preserves the distinction. Second, `off` does not unsubscribe; it sets the threshold above every real level, which means the subscription and flush timer stay alive. That is the cheapest way to keep the wiring in place while muting export in a specific build.
 
-Sources: [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L329-L341), [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L119-L135)
+Sources: [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L329-L341), [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L119-L135)
 
 One asymmetry is worth knowing before you tune the threshold downward: the self-recursion filter matches only the exact name `'OtelLogExporter'`. The tracer's own diagnostics are emitted on `Logger('OtelTracer')` at `WARNING`, so with `remoteLogLevel: warning` or lower, this package's internal failure messages become log records and are exported alongside your application's logs. The health logger name is deliberately `'OtelLogExporterHealth'` for the mirror-image reason — so the recovery summary is *not* swallowed by that same filter.
 
-Sources: [otel_tracer.dart](lib/src/otel_tracer.dart#L83-L83), [otel_tracer.dart](lib/src/otel_tracer.dart#L192-L213), [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L16-L21)
+Sources: [otel_tracer.dart](lib/src/otel_tracer.dart#L83-L83), [otel_tracer.dart](lib/src/otel_tracer.dart#L192-L213), [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L16-L21)
 
 ## Record to OTLP JSON
 
 Every exported record is converted by `_buildOtlpPayload` into the OTLP/HTTP JSON envelope: one `resourceLogs` entry carrying `service.name`, one `scopeLogs` entry named after `instrumentationName` (default `'zuraffa-log-exporter'`), and the batch as `logRecords`. Each record maps `timeUnixNano` (microseconds × 1000), `severityNumber`, `severityText`, `body.stringValue` from the message, and a `logger.name` attribute; when the record carries an error it adds `exception.message` and `exception.type`, and when it carries a stack trace it adds `exception.stacktrace`.
 
-Sources: [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L329-L385)
+Sources: [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L329-L385)
 
 Those three `exception.*` keys are the contract the capture funnel depends on, and they are asserted end-to-end in this repository's tests against a fake collector that records every POST body and answers `202` with an OTLP partial-success body. The assertion walks `resourceLogs → scopeLogs → logRecords`, keeps records whose `severityText` is `SEVERE`, and checks that `exception.type` contains the error type, `exception.message` contains the message, and `exception.stacktrace` is present.
 
@@ -142,7 +142,7 @@ Sources: [global_error_capture_test.dart](test/global_error_capture_test.dart#L9
 | Records arrive with wrong severity in the UI | `FINE`/`FINER` and `CONFIG`/`INFO` collapse to one `severityNumber` | Read `severityText`, not the number |
 | Logs land at an unexpected path | Base endpoint already ended in `/v1/traces` | Path is rewritten to `/v1/logs` automatically |
 
-Sources: [facade.dart](lib/src/facade.dart#L43-L76), [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L87-L135), [otel_log_exporter.dart](../../.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L387-L397)
+Sources: [facade.dart](lib/src/facade.dart#L43-L76), [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L87-L135), [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L387-L397)
 
 ## Where to Go Next
 

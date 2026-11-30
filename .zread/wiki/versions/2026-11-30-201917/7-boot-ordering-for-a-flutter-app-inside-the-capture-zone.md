@@ -196,7 +196,7 @@ Verification is behavioral, not visual: run the app in debug and confirm the con
 
 Sources: [global_error_capture_test.dart](test/global_error_capture_test.dart#L137-L163), [README.md](README.md#L160-L162)
 
-For the repository-level gate that must stay green while you change boot code, see [Running the Real CI Gate Locally with local_ci.sh](9-running-the-real-ci-gate-locally-with-local-ci-sh); for the sibling core checkout those commands depend on, see [Sibling Core Checkout and Dependency Override Resolution](8-sibling-core-checkout-and-dependency-override-resolution).
+For the repository-level gate that must stay green while you change boot code, see [Running the Real CI Gate Locally with local_ci.sh](9-running-the-real-ci-gate-locally-with-local_ci-sh); for the sibling core checkout those commands depend on, see [Sibling Core Checkout and Dependency Override Resolution](8-sibling-core-checkout-and-dependency-override-resolution).
 
 ## Where to Go Next
 

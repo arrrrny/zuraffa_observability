@@ -4,7 +4,7 @@ Sources: [PUBLISH.md](PUBLISH.md#L1-L25) · [pubspec.yaml](pubspec.yaml#L1-L23)
 
 ## The Mono Version Invariant
 
-The policy is stated in one line at the bottom of the publishing guide: *every package in the zuraffa fleet shares one version number*, and the fleet is bumped with `../zuraffa/scripts/update_fleet.sh <version>`. The same line adds the obligation that makes the policy enforceable from this repository: whenever a version is updated, the install guide in `README.md` **must** be moved to that release version in the same change. Note that the sentence is truncated in the file itself (it ends mid-clause at "no"), so treat the operative rule as the legible part — README moves with the version, atomically.
+The policy is stated in one line at the bottom of the publishing guide: *every package in the zuraffa fleet shares one version number*, and the fleet is bumped with `../zuraffa/scripts/update_fleet.sh <version>`. The same line adds the obligation that makes the policy enforceable from this repository: whenever a version is updated, the install guide in `README.md` **must** be moved to that release version in the same change. The operative rule: README moves with the version, atomically.
 
 Sources: [PUBLISH.md](PUBLISH.md#L24-L24)
 

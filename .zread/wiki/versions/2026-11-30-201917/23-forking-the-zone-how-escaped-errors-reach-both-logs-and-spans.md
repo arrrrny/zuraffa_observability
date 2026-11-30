@@ -104,7 +104,7 @@ The log branch is deliberately indirect: it does not talk to any exporter. It em
 | `exception.stacktrace` | `record.stackTrace.toString()` | Present only when a stack was supplied |
 
 A subtle but consequential detail: the capture path uses a **named child** logger, whereas the core funnel (below) logs on `Logger.root` precisely so that no logger-level configuration can suppress it. A named logger's own level is applied *before* the record reaches the root handlers, so a consumer who sets `Logger('ZuraffaErrorCapture').level = Level.OFF` could silence the capture path — a sharper edge than the core funnel's root-logger choice. The full log pipeline, batching, and backoff live in [The Logger to OTLP Logs Pipeline and remoteLogLevel](21-the-logger-to-otlp-logs-pipeline-and-remoteloglevel).
-Sources: [facade.dart](lib/src/facade.dart#L17-L24), [otel_log_exporter.dart](~/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L120-L133), [otel_log_exporter.dart](~/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/otel_log_exporter.dart#L329-L395)
+Sources: [facade.dart](lib/src/facade.dart#L17-L24), [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L120-L133), [otel_log_exporter.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/otel_log_exporter.dart#L329-L395)
 
 ## Path B — The `UnknownFailure` to a `failure.*` Span
 
@@ -120,7 +120,7 @@ The span branch is a single fire-and-forget call into the failure subsystem. `Un
 | Exception event | `recordException(failure, stackTrace: report.stackTrace ?? failure.stackTrace)` |
 
 Note the `report.stackTrace ?? report.failure.stackTrace` fallback in the reporter: the capture path passes the stack *inside* the `UnknownFailure` (via `.from`), not on the report, so the reporter must read it back off the failure to enrich the span. The general mapping from every `AppFailure` subtype to span attributes is catalogued in [Mapping AppFailure Types to Spans and Attributes](19-mapping-appfailure-types-to-spans-and-attributes).
-Sources: [facade.dart](lib/src/facade.dart#L140-L144), [failure.dart](~/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/failure.dart#L605-L626), [failure_reporter_registry.dart](~/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/failure_reporter_registry.dart#L141-L161), [otel_failure_reporter.dart](lib/src/otel_failure_reporter.dart#L121-L186)
+Sources: [facade.dart](lib/src/facade.dart#L140-L144), [failure.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/failure.dart#L605-L626), [failure_reporter_registry.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/failure_reporter_registry.dart#L141-L161), [otel_failure_reporter.dart](lib/src/otel_failure_reporter.dart#L121-L186)
 
 ## The `reportUncaughtAsSpan` Switch
 
@@ -160,7 +160,7 @@ Sources: [facade.dart](lib/src/facade.dart#L26-L30), [facade.dart](lib/src/facad
 | `ZuraffaFlutterErrorCapture.install` | `zuraffa_flutter` | `FlutterError.onError` / `PlatformDispatcher.onError` | via core funnel | `AppFailure.from` |
 
 In a fully wired app the two zone-based mechanisms **compose** rather than compete: `installGlobalErrorCapture()` forks the capture zone first, and `Zuraffa.runGuarded(...)` then runs the boot inside it, layering core's own `runZonedGuarded` handling on top. The README's "Complete capture wiring" section assembles all four pieces, and the ordering constraint that makes the composition safe is the subject of the next page.
-Sources: [uncaught_error_funnel.dart](~/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/uncaught_error_funnel.dart#L10-L72), [uncaught_error_funnel.dart](~/.pub-cache/hosted/pub.dev/zuraffa-7.6.0/lib/src/core/uncaught_error_funnel.dart#L195-L205), [README.md](README.md#L73-L99), [README.md](README.md#L160-L162)
+Sources: [uncaught_error_funnel.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/uncaught_error_funnel.dart#L10-L72), [uncaught_error_funnel.dart](https://github.com/arrrrny/zuraffa/blob/v7.6.0/lib/src/core/uncaught_error_funnel.dart#L195-L205), [README.md](README.md#L73-L99), [README.md](README.md#L160-L162)
 
 ## Test Proofs of the Fork
 
