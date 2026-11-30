@@ -5,7 +5,7 @@
   "packages": [
     {
       "name": "zuraffa_observability",
-      "version": "7.6.0",
+      "version": "7.6.1",
       "dependencies": [
         "dartastic_opentelemetry",
         "logging",
@@ -14,16 +14,6 @@
       "devDependencies": [
         "http",
         "test"
-      ]
-    },
-    {
-      "name": "xml",
-      "version": "7.1.0",
-      "dependencies": [
-        "args",
-        "collection",
-        "meta",
-        "petitparser"
       ]
     },
     {
@@ -69,7 +59,7 @@
     },
     {
       "name": "zuraffa",
-      "version": "7.6.0",
+      "version": "8.0.0-dev.1",
       "dependencies": [
         "analyzer",
         "archive",
@@ -110,29 +100,6 @@
         "synchronized",
         "web"
       ]
-    },
-    {
-      "name": "petitparser",
-      "version": "7.1.0",
-      "dependencies": [
-        "collection",
-        "meta"
-      ]
-    },
-    {
-      "name": "meta",
-      "version": "1.19.0",
-      "dependencies": []
-    },
-    {
-      "name": "collection",
-      "version": "1.19.1",
-      "dependencies": []
-    },
-    {
-      "name": "args",
-      "version": "2.7.0",
-      "dependencies": []
     },
     {
       "name": "yaml",
@@ -345,6 +312,11 @@
       ]
     },
     {
+      "name": "collection",
+      "version": "1.19.1",
+      "dependencies": []
+    },
+    {
       "name": "boolean_selector",
       "version": "2.1.2",
       "dependencies": [
@@ -384,6 +356,11 @@
       "dependencies": []
     },
     {
+      "name": "meta",
+      "version": "1.19.0",
+      "dependencies": []
+    },
+    {
       "name": "http_parser",
       "version": "4.1.2",
       "dependencies": [
@@ -399,11 +376,29 @@
       "dependencies": []
     },
     {
-      "name": "archive",
-      "version": "4.7.1",
+      "name": "uuid",
+      "version": "4.6.0",
       "dependencies": [
-        "path",
-        "posix"
+        "crypto",
+        "fixnum"
+      ]
+    },
+    {
+      "name": "json_annotation",
+      "version": "4.12.0",
+      "dependencies": [
+        "meta"
+      ]
+    },
+    {
+      "name": "hive_ce",
+      "version": "2.23.3",
+      "dependencies": [
+        "crypto",
+        "isolate_channel",
+        "json_annotation",
+        "meta",
+        "web"
       ]
     },
     {
@@ -427,17 +422,6 @@
       ]
     },
     {
-      "name": "hive_ce",
-      "version": "2.23.3",
-      "dependencies": [
-        "crypto",
-        "isolate_channel",
-        "json_annotation",
-        "meta",
-        "web"
-      ]
-    },
-    {
       "name": "dart_style",
       "version": "3.1.14",
       "dependencies": [
@@ -452,6 +436,11 @@
       ]
     },
     {
+      "name": "crypto",
+      "version": "3.0.8",
+      "dependencies": []
+    },
+    {
       "name": "code_builder",
       "version": "4.13.0",
       "dependencies": [
@@ -463,54 +452,16 @@
       ]
     },
     {
-      "name": "crypto",
-      "version": "3.0.8",
+      "name": "args",
+      "version": "2.7.0",
       "dependencies": []
     },
     {
-      "name": "json_annotation",
-      "version": "4.12.0",
+      "name": "archive",
+      "version": "4.7.1",
       "dependencies": [
-        "meta"
-      ]
-    },
-    {
-      "name": "zorphy_annotation",
-      "version": "2.5.1",
-      "dependencies": [
-        "collection",
-        "dartx",
-        "json_annotation",
-        "meta",
-        "quiver"
-      ]
-    },
-    {
-      "name": "zorphy",
-      "version": "2.5.1",
-      "dependencies": [
-        "analyzer",
-        "args",
-        "build",
-        "code_builder",
-        "collection",
-        "dart_style",
-        "dartx",
-        "glob",
-        "meta",
         "path",
-        "quiver",
-        "source_gen",
-        "watcher",
-        "zorphy_annotation"
-      ]
-    },
-    {
-      "name": "uuid",
-      "version": "4.6.0",
-      "dependencies": [
-        "crypto",
-        "fixnum"
+        "posix"
       ]
     },
     {
@@ -654,12 +605,10 @@
       ]
     },
     {
-      "name": "posix",
-      "version": "6.5.4",
+      "name": "isolate_channel",
+      "version": "0.6.2",
       "dependencies": [
-        "ffi",
-        "meta",
-        "path"
+        "meta"
       ]
     },
     {
@@ -668,13 +617,6 @@
       "dependencies": [
         "meta",
         "path"
-      ]
-    },
-    {
-      "name": "isolate_channel",
-      "version": "0.6.2",
-      "dependencies": [
-        "meta"
       ]
     },
     {
@@ -693,48 +635,11 @@
       "dependencies": []
     },
     {
-      "name": "quiver",
-      "version": "3.2.2",
+      "name": "posix",
+      "version": "6.5.4",
       "dependencies": [
-        "matcher"
-      ]
-    },
-    {
-      "name": "dartx",
-      "version": "1.2.0",
-      "dependencies": [
-        "characters",
-        "collection",
-        "crypto",
+        "ffi",
         "meta",
-        "path",
-        "time"
-      ]
-    },
-    {
-      "name": "source_gen",
-      "version": "4.3.1",
-      "dependencies": [
-        "analyzer",
-        "async",
-        "build",
-        "dart_style",
-        "glob",
-        "path",
-        "pub_semver",
-        "source_span",
-        "yaml"
-      ]
-    },
-    {
-      "name": "build",
-      "version": "5.0.0",
-      "dependencies": [
-        "analyzer",
-        "crypto",
-        "glob",
-        "logging",
-        "package_config",
         "path"
       ]
     },
@@ -766,18 +671,6 @@
       "dependencies": []
     },
     {
-      "name": "time",
-      "version": "2.1.6",
-      "dependencies": [
-        "clock"
-      ]
-    },
-    {
-      "name": "characters",
-      "version": "1.4.1",
-      "dependencies": []
-    },
-    {
       "name": "google_identity_services_web",
       "version": "0.3.3+1",
       "dependencies": [
@@ -794,6 +687,93 @@
         "meta",
         "stack_trace"
       ]
+    },
+    {
+      "name": "zorphy_annotation",
+      "version": "3.0.0-dev.10",
+      "dependencies": [
+        "crypto",
+        "json_annotation",
+        "meta"
+      ]
+    },
+    {
+      "name": "zorphy",
+      "version": "3.0.0-dev.10",
+      "dependencies": [
+        "analyzer",
+        "args",
+        "build",
+        "code_builder",
+        "collection",
+        "dart_style",
+        "dartx",
+        "glob",
+        "meta",
+        "path",
+        "quiver",
+        "source_gen",
+        "watcher",
+        "zorphy_annotation"
+      ]
+    },
+    {
+      "name": "source_gen",
+      "version": "4.3.1",
+      "dependencies": [
+        "analyzer",
+        "async",
+        "build",
+        "dart_style",
+        "glob",
+        "path",
+        "pub_semver",
+        "source_span",
+        "yaml"
+      ]
+    },
+    {
+      "name": "quiver",
+      "version": "3.2.2",
+      "dependencies": [
+        "matcher"
+      ]
+    },
+    {
+      "name": "dartx",
+      "version": "1.2.0",
+      "dependencies": [
+        "characters",
+        "collection",
+        "crypto",
+        "meta",
+        "path",
+        "time"
+      ]
+    },
+    {
+      "name": "build",
+      "version": "5.0.0",
+      "dependencies": [
+        "analyzer",
+        "crypto",
+        "glob",
+        "logging",
+        "package_config",
+        "path"
+      ]
+    },
+    {
+      "name": "time",
+      "version": "2.1.6",
+      "dependencies": [
+        "clock"
+      ]
+    },
+    {
+      "name": "characters",
+      "version": "1.4.1",
+      "dependencies": []
     }
   ],
   "configVersion": 1

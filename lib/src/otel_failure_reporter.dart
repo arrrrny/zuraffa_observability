@@ -136,15 +136,9 @@ class OtelFailureReporter extends FailureReporter {
           }),
         );
 
-        if (report.failure.cause != null) {
-          span.addAttributes(
-            Attributes.of(<String, Object>{
-              'failure.cause': report.failure.cause.toString(),
-            }),
-          );
-        }
-
-        // Failure-specific attributes
+        // Failure-specific attributes (cause/stacktrace for the unexpected
+        // variant are emitted here, since the v8 AppFailure union root no
+        // longer carries a generic `cause` getter).
         _addFailureAttributes(span, report.failure);
 
         // User-provided attributes
@@ -170,12 +164,11 @@ class OtelFailureReporter extends FailureReporter {
           );
         }
 
-        // Record exception with stack trace. Prefer the report-level stack
-        // trace, but fall back to the one carried on the failure itself so a
-        // caller that only set `UnknownFailure.from(error, stackTrace)` still
-        // gets the span enriched (the capture path passes it there, not on the
-        // report).
-        final st = report.stackTrace ?? report.failure.stackTrace;
+        // Record exception with the report-level stack trace. The v8
+        // AppFailure union root no longer carries a `stackTrace` getter (only
+        // UnexpectedFailure does, as a string, emitted as an attribute above),
+        // so the span's recorded exception uses the report's stack trace.
+        final st = report.stackTrace;
         if (st != null) {
           span.recordException(report.failure, stackTrace: st);
         }
@@ -191,17 +184,26 @@ class OtelFailureReporter extends FailureReporter {
         span.addAttributes(Attributes.of(attributes));
 
     switch (failure) {
-      case ServerFailure(:final statusCode):
+      case NetworkFailure(:final statusCode):
+        add(<String, Object>{'failure.category': 'network'});
         if (statusCode != null) {
           add(<String, Object>{'http.status_code': statusCode});
         }
-      case NetworkFailure():
-        add(<String, Object>{'failure.category': 'network'});
-      case ValidationFailure(:final fieldErrors):
-        add(<String, Object>{'failure.category': 'validation'});
-        if (fieldErrors != null) {
-          add(<String, Object>{'failure.fields': fieldErrors.keys.join(',')});
+      case TimeoutFailure(:final timeout):
+        add(<String, Object>{'failure.category': 'timeout'});
+        if (timeout != null) {
+          add(<String, Object>{'failure.timeout_ms': timeout.inMilliseconds});
         }
+      case BoundaryViolationFailure(:final violations):
+        add(<String, Object>{
+          'failure.category': 'validation',
+          'failure.fields': violations.map((v) => v.path).toSet().join(','),
+        });
+      case PolicyDeniedFailure(:final reason):
+        add(<String, Object>{
+          'failure.category': 'auth',
+          'failure.auth_type': reason,
+        });
       case NotFoundFailure(:final resourceType, :final resourceId):
         add(<String, Object>{'failure.category': 'not_found'});
         if (resourceType != null) {
@@ -210,50 +212,28 @@ class OtelFailureReporter extends FailureReporter {
         if (resourceId != null) {
           add(<String, Object>{'failure.resource_id': resourceId});
         }
-      case UnauthorizedFailure():
-        add(<String, Object>{
-          'failure.category': 'auth',
-          'failure.auth_type': 'unauthorized',
-        });
-      case ForbiddenFailure(:final requiredPermission):
-        add(<String, Object>{
-          'failure.category': 'auth',
-          'failure.auth_type': 'forbidden',
-        });
-        if (requiredPermission != null) {
-          add(<String, Object>{
-            'failure.required_permission': requiredPermission,
-          });
-        }
-      case TimeoutFailure(:final timeout):
-        add(<String, Object>{'failure.category': 'timeout'});
-        if (timeout != null) {
-          add(<String, Object>{'failure.timeout_ms': timeout.inMilliseconds});
-        }
-      case ConflictFailure(:final conflictType):
+      case ConflictFailure():
         add(<String, Object>{'failure.category': 'conflict'});
-        if (conflictType != null) {
-          add(<String, Object>{'failure.conflict_type': conflictType});
-        }
-      case CacheFailure():
-        add(<String, Object>{'failure.category': 'cache'});
-      case PlatformFailure(:final code):
-        add(<String, Object>{'failure.category': 'platform'});
-        if (code != null) {
-          add(<String, Object>{'failure.platform_code': code});
-        }
-      case CancellationFailure():
+      case CancelledFailure():
         add(<String, Object>{'failure.category': 'cancellation'});
-      case StateFailure():
-        add(<String, Object>{'failure.category': 'state'});
-      case TypeFailure():
-        add(<String, Object>{'failure.category': 'type'});
-      case UnimplementedFailure():
-        add(<String, Object>{'failure.category': 'unimplemented'});
-      case UnsupportedFailure():
-        add(<String, Object>{'failure.category': 'unsupported'});
-      case UnknownFailure():
+      case InterruptedFailure(:final intentDigest):
+        add(<String, Object>{'failure.category': 'interrupted'});
+        if (intentDigest != null) {
+          add(<String, Object>{'failure.intent_digest': intentDigest});
+        }
+      case StorageFailure(:final layer):
+        add(<String, Object>{
+          'failure.category': 'storage',
+          'failure.storage_layer': layer,
+        });
+      case UnexpectedFailure(:final cause, :final stackTrace):
         add(<String, Object>{'failure.category': 'unknown'});
+        if (cause != null) {
+          add(<String, Object>{'failure.cause': cause});
+        }
+        if (stackTrace != null) {
+          add(<String, Object>{'failure.stacktrace': stackTrace});
+        }
     }
   }
 
