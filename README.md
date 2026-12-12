@@ -59,7 +59,7 @@ expensive than it needed to be.
 dart pub add zuraffa_observability
 ```
 
-Requires `zuraffa: 8.0.0-dev.1`.
+Requires `zuraffa_core: ^8.0.0-dev.34`.
 
 ## Usage
 
@@ -171,8 +171,8 @@ no new export path.
 This repository is a standalone split from the core `zuraffa` monorepo
 (issue [#1690](https://github.com/arrrrny/zuraffa/issues/1690) §4) with full
 git history preserved. Its `pubspec.yaml` declares a hosted
-`zuraffa: 8.0.0-dev.1` constraint (the v8 line); the package builds against
-the published `zuraffa` with no local `dependency_overrides`.
+`zuraffa_core: ^8.0.0-dev.34` constraint (the v8 line); the package builds
+against the published `zuraffa_core` with no local `dependency_overrides`.
 
 See [PUBLISH.md](PUBLISH.md) before releasing.
 

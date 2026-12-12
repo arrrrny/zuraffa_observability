@@ -19,7 +19,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
 
 /// Captures every `POST` body a fake collector receives and answers `202`.
@@ -94,44 +94,46 @@ void main() {
   group('ZuraffaObservability.installGlobalErrorCapture', () {
     late _CapturingClient client;
     late _CapturingFailureReporter failureReporter;
+    late ZuraffaObservability observability;
 
     setUp(() async {
       client = _CapturingClient();
       failureReporter = _CapturingFailureReporter();
+      observability = ZuraffaObservability();
 
       // Reset the failure registry and the capture state so each test starts
       // clean and arms a fresh zone.
       await FailureReporterRegistry.instance.reset();
-      ZuraffaObservability.resetCaptureForTesting();
+      observability.resetCaptureForTesting();
 
       // Wire the export side. enableOtelReporting builds an OtelLogExporter
       // with its own http.Client, so we register an exporter pointed at the
       // same collector shape but wired to our fake transport — the capture
       // path under test is identical either way. A short flush interval keeps
       // the test fast (the production default is 5s).
-      ZuraffaObservability.init();
-      await Zuraffa.addFailureReporter(failureReporter);
-      await Zuraffa.addFailureReporter(
+      observability.init();
+      await observability.addFailureReporter(failureReporter);
+      await observability.addFailureReporter(
         OtelFailureReporter(
           collectorEndpoint: Uri.parse('http://fake/v1/traces'),
           serviceName: 'global-capture-test',
         ),
       );
-      Zuraffa.registerOtelLogExporter(
+      observability.registerOtelLogExporter(
         OtelLogExporter(
           collectorBaseEndpoint: Uri.parse('http://fake/v1/traces'),
           serviceName: 'global-capture-test',
           remoteLogLevel: ZuraffaLogLevel.warning,
           flushInterval: const Duration(milliseconds: 20),
           httpClient: client,
-        )..start(),
+        ),
       );
     });
 
     tearDown(() async {
-      await Zuraffa.disposeFailureReporters();
+      await observability.disposeFailureReporters();
       await FailureReporterRegistry.instance.reset();
-      ZuraffaObservability.resetCaptureForTesting();
+      observability.resetCaptureForTesting();
     });
 
     test('an uncaught zone error produces a batched OTLP log record with '
@@ -139,7 +141,7 @@ void main() {
       final error = StateError('boom-from-zone');
       // Run the throwing code inside the zone armed by
       // installGlobalErrorCapture, so the uncaught error hits the handler.
-      final zone = await ZuraffaObservability.installGlobalErrorCapture();
+      final zone = await observability.installGlobalErrorCapture();
       zone.run(() {
         scheduleMicrotask(() => throw error);
       });
@@ -173,7 +175,7 @@ void main() {
         // the registry is the single gate this flag controls — instead of
         // re-reading the SEVERE log path that test 1 already covers.
         final error = Exception('boom-as-failure');
-        final zone = await ZuraffaObservability.installGlobalErrorCapture();
+        final zone = await observability.installGlobalErrorCapture();
         zone.run(() {
           scheduleMicrotask(() => throw error);
         });
@@ -182,7 +184,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 120));
 
         // Flush the failure queue so the captured reporter receives the report.
-        await Zuraffa.flushFailureReports();
+        await observability.flushFailureReports();
 
         final reported = failureReporter.reports.where(
           (r) => r.failure is UnexpectedFailure,
@@ -197,10 +199,10 @@ void main() {
         );
         final report = reported.first;
         expect(report.failure.message, contains('boom-as-failure'));
-        // v8 carries the originating stack trace on the UnexpectedFailure as a
-        // string (AppFailure.from folds it in), not on the FailureReport.
+        // v8's AppFailure no longer carries the originating stack trace on the
+        // failure itself; the report does.
         expect(
-          (report.failure as UnexpectedFailure).stackTrace,
+          report.stackTrace,
           isNotNull,
           reason: 'the report must carry the originating stack trace',
         );
@@ -212,7 +214,7 @@ void main() {
       // entirely — the uncaught error is still logged (test 1's SEVERE path),
       // but nothing reaches the failure reporter queue.
       final error = ArgumentError('boom-no-span');
-      final zone = await ZuraffaObservability.installGlobalErrorCapture(
+      final zone = await observability.installGlobalErrorCapture(
         reportUncaughtAsSpan: false,
       );
       zone.run(() {
@@ -220,7 +222,7 @@ void main() {
       });
 
       await Future<void>.delayed(const Duration(milliseconds: 120));
-      await Zuraffa.flushFailureReports();
+      await observability.flushFailureReports();
 
       expect(
         failureReporter.reports,

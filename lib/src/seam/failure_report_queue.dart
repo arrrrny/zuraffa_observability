@@ -1,0 +1,249 @@
+import 'dart:async';
+
+import 'package:logging/logging.dart';
+
+import 'failure_report.dart';
+import 'failure_report_store.dart';
+import 'retry_policy.dart';
+
+/// In-memory bounded queue that batches failure reports for delivery.
+///
+/// Follows the OpenTelemetry batch-processor conventions:
+/// - Failures are enqueued and flushed periodically in batches
+/// - The queue has a maximum size; the oldest report is dropped when full
+/// - On flush, reports are delivered to every registered reporter
+/// - Failed deliveries are retried according to the [ReportRetryPolicy]
+///
+/// ## Persistence
+/// When a [FailureReportStore] is provided, reports survive app restarts:
+/// - On creation: persisted reports are loaded and prepended to the queue
+/// - On flush failure: remaining reports are saved to disk
+/// - On successful flush: the persistence file is cleared
+///
+/// ## Key behaviors
+/// - **Fire-and-forget**: enqueue never blocks the caller
+/// - **Bounded**: drops the oldest reports when full
+/// - **Batch flush**: reduces network overhead by grouping failures
+/// - **Never crashes**: reporter errors are caught and logged
+class FailureReportQueue {
+  static final _logger = Logger('FailureReportQueue');
+
+  /// Maximum number of reports to hold in the queue.
+  final int maxQueueSize;
+
+  /// Maximum number of reports per batch export.
+  final int maxBatchSize;
+
+  /// Time between automatic flush cycles.
+  final Duration flushInterval;
+
+  /// Retry policy for failed deliveries.
+  final ReportRetryPolicy retryPolicy;
+
+  /// Optional disk-backed store for persistence across app restarts.
+  final FailureReportStore? store;
+
+  final List<FailureReport> _queue = [];
+  final List<FailureReporter> _reporters;
+  Timer? _flushTimer;
+  bool _isDisposed = false;
+  bool _isFlushing = false;
+  bool _isInitialized = false;
+
+  /// Number of reports currently queued.
+  int get length => _queue.length;
+
+  /// Whether the queue has been disposed.
+  bool get isDisposed => _isDisposed;
+
+  /// Whether persisted reports finished loading (true without a store).
+  bool get isInitialized => _isInitialized;
+
+  FailureReportQueue({
+    required List<FailureReporter> reporters,
+    this.maxQueueSize = 256,
+    this.maxBatchSize = 32,
+    this.flushInterval = const Duration(seconds: 5),
+    this.retryPolicy = const ExponentialBackoffRetryPolicy(),
+    this.store,
+  }) : _reporters = reporters {
+    _startFlushTimer();
+    if (store != null) {
+      _loadPersisted();
+    } else {
+      _isInitialized = true;
+    }
+  }
+
+  /// Load persisted reports from disk and prepend them to the queue.
+  Future<void> _loadPersisted() async {
+    try {
+      final persisted = await store!.load();
+      if (persisted.isNotEmpty) {
+        // Persisted reports are older, so they flush first.
+        _queue.insertAll(0, persisted);
+        _logger.info('Restored ${persisted.length} failure reports from disk');
+        _flushAsync();
+      }
+    } catch (e, stackTrace) {
+      _logger.warning('Failed to load persisted reports', e, stackTrace);
+    } finally {
+      _isInitialized = true;
+    }
+  }
+
+  /// Enqueue a failure report for batch delivery.
+  ///
+  /// If the queue is full, the oldest report is dropped. Never throws.
+  void enqueue(FailureReport report) {
+    if (_isDisposed) return;
+
+    // Filter: only enqueue when at least one reporter wants it.
+    final hasInterested = _reporters.any((r) => r.shouldReport(report.failure));
+    if (!hasInterested) return;
+
+    if (_queue.length >= maxQueueSize) {
+      _logger.warning(
+        'FailureReportQueue is full ($maxQueueSize). '
+        'Dropping oldest report: ${_queue.first}',
+      );
+      _queue.removeAt(0);
+    }
+
+    _queue.add(report);
+
+    // A half-full queue flushes immediately.
+    if (_queue.length >= maxQueueSize ~/ 2) {
+      _flushAsync();
+    }
+  }
+
+  /// Flush all queued reports to the reporters.
+  ///
+  /// Reports are sent in batches of [maxBatchSize]. Failed batches are
+  /// retried according to [retryPolicy] and left queued for the next cycle.
+  Future<void> flush() async {
+    if (_isDisposed || _isFlushing || _queue.isEmpty) return;
+
+    _isFlushing = true;
+    var hadFailures = false;
+
+    try {
+      while (_queue.isNotEmpty) {
+        final batchSize = _queue.length < maxBatchSize
+            ? _queue.length
+            : maxBatchSize;
+        final batch = _queue.sublist(0, batchSize);
+
+        var allSucceeded = true;
+        for (final reporter in _reporters) {
+          final filteredBatch = batch
+              .where((r) => reporter.shouldReport(r.failure))
+              .toList();
+          if (filteredBatch.isEmpty) continue;
+
+          final success = await _sendWithRetry(reporter, filteredBatch);
+          if (!success) {
+            allSucceeded = false;
+          }
+        }
+
+        if (allSucceeded) {
+          _queue.removeRange(0, batchSize);
+        } else {
+          hadFailures = true;
+          // Stop flushing; the next cycle retries.
+          break;
+        }
+      }
+
+      if (store != null) {
+        if (hadFailures && _queue.isNotEmpty) {
+          await store!.save(_queue);
+        } else if (_queue.isEmpty) {
+          await store!.clear();
+        }
+      }
+    } catch (e, stackTrace) {
+      _logger.severe('Unexpected error during flush', e, stackTrace);
+      if (store != null && _queue.isNotEmpty) {
+        await store!.save(_queue);
+      }
+    } finally {
+      _isFlushing = false;
+    }
+  }
+
+  /// Send a batch to a reporter, retrying per [retryPolicy].
+  Future<bool> _sendWithRetry(
+    FailureReporter reporter,
+    List<FailureReport> batch,
+  ) async {
+    var attemptNumber = 0;
+    var lastDelay = Duration.zero;
+
+    while (true) {
+      try {
+        await reporter.reportBatch(batch);
+        return true;
+      } catch (e, stackTrace) {
+        _logger.warning(
+          '${reporter.id} failed to report batch '
+          '(attempt ${attemptNumber + 1}): $e',
+          e,
+          stackTrace,
+        );
+
+        final delay = retryPolicy.nextDelay(attemptNumber, lastDelay);
+        if (delay == null) {
+          _logger.warning(
+            '${reporter.id}: giving up after ${attemptNumber + 1} attempts. '
+            'Dropping ${batch.length} reports.',
+          );
+          return false;
+        }
+
+        lastDelay = delay;
+        attemptNumber++;
+
+        await Future<void>.delayed(delay);
+
+        if (_isDisposed) return false;
+      }
+    }
+  }
+
+  /// Non-blocking flush trigger.
+  void _flushAsync() {
+    if (_isFlushing) return;
+    scheduleMicrotask(() => flush());
+  }
+
+  void _startFlushTimer() {
+    _flushTimer?.cancel();
+    _flushTimer = Timer.periodic(flushInterval, (_) => flush());
+  }
+
+  /// Flush remaining reports and stop the timer.
+  ///
+  /// After dispose, no more reports are accepted.
+  Future<void> dispose() async {
+    if (_isDisposed) return;
+
+    _flushTimer?.cancel();
+    _flushTimer = null;
+
+    // Final flush attempt before marking disposed.
+    _isFlushing = false;
+    await flush();
+
+    if (store != null && _queue.isNotEmpty) {
+      await store!.save(_queue);
+      _logger.info('Persisted ${_queue.length} unflushed reports to disk');
+    }
+
+    _isDisposed = true;
+    _queue.clear();
+    _logger.info('FailureReportQueue disposed');
+  }
+}

@@ -9,17 +9,8 @@ jobs:
   dart:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout companion repo
+      - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Checkout core zuraffa into the workspace
-        uses: actions/checkout@v4
-        with:
-          repository: arrrrny/zuraffa
-          path: zuraffa-core
-
-      - name: Point the zuraffa override at the CI core checkout
-        run: "sed -i 's|path: \\.\\./zuraffa|path: zuraffa-core|' pubspec.yaml"
 
       - name: Install Dart SDK
         uses: dart-lang/setup-dart@v1
@@ -36,4 +27,4 @@ jobs:
         run: dart analyze lib test
 
       - name: Test
-        run: dart test
+        run: dart test -j 2

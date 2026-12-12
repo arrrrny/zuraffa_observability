@@ -1,4 +1,29 @@
-## 8.0.0-dev.1 - 2026-11-30
+## 8.0.0-dev.33 - 2026-12-13
+
+- **8.0.0-dev.33** (issue
+  [#13](https://github.com/arrrrny/zuraffa_observability/issues/13)): migrate
+  the package onto the Zuraffa v8 kernel.
+  - `zuraffa_core: ^8.0.0-dev.34` replaces `zuraffa: 8.0.0-dev.1`. The issue
+    names dev.33, but `ZfaModule`/`ZfaBootstrapBuilder` first ship in dev.34
+    (verified against both published archives).
+  - New `ObservabilityModule implements ZfaModule` (`id`, `dependsOn`,
+    `registerDescriptors`, `configure`, `start`, idempotent `stop`) built from
+    constructor-injected capability ports: `FailureReportingPort`,
+    `SpanExportPort`, `LogExportPort`. Its `configure` registers the
+    observability `FailureClassifier` and a passive reaction observer.
+  - The telemetry seam (`TraceObserver`, `TelemetrySpan`, `ZfaCostSnapshot`,
+    `ReportRetryPolicy` + policies, `FailureReport`/`FailureReporter`/
+    `FailureReporterRegistry`, `OtelLogExporter`/`ZuraffaLogLevel`,
+    `SpanSnapshot`/`SimulationSpanCapture`) now lives in this package under
+    `lib/src/seam/`; `zuraffa_core` dropped it.
+  - `ScraperTelemetry` parents spans to a session root seeded from
+    `ZfaContext.traceId`/`spanId` and mirrors cost into `context.costLedger`
+    (the kernel ledger has no input/output-token split, so the package keeps
+    its own `ZfaCostSnapshot`).
+  - `ZuraffaObservability` is an injectable instance; the static `Zuraffa`
+    facade is gone.
+  - Removed the v7 `ArtifactPublisher` wiring (no v8 counterpart).
+
 
 - **8.0.0-dev.1** — the v8 scraper-observability line (issue
   [#9](https://github.com/arrrrny/zuraffa_observability/issues/9),

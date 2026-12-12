@@ -1,0 +1,113 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:logging/logging.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import 'failure_report.dart';
+
+/// Persists failure reports to a JSON file on disk.
+///
+/// Used by the failure report queue to survive app restarts:
+/// - On flush failure → save un-exported reports to disk
+/// - On next startup → load persisted reports and re-attempt the flush
+/// - On successful flush → clear the file
+///
+/// ## Fidelity
+///
+/// `AppFailure` is a closed union with per-variant fields; the v8 kernel ships
+/// no wire codec for it. Persistence therefore round-trips what is safe to
+/// reconstruct without one: the timestamp, the stack trace, the report
+/// attributes and the failure's [AppFailure.message]/[AppFailure.code]. A
+/// restored failure is an [AppFailure.unexpected] carrying the original
+/// message and code, which keeps the failure visible in telemetry after a
+/// restart without pretending to rebuild a variant it cannot.
+class FailureReportStore {
+  static final _logger = Logger('FailureReportStore');
+
+  /// Path to the persistence file.
+  final String filePath;
+
+  FailureReportStore({required this.filePath});
+
+  /// Save reports to disk, overwriting any existing file.
+  Future<void> save(List<FailureReport> reports) async {
+    if (reports.isEmpty) {
+      await clear();
+      return;
+    }
+
+    try {
+      final file = File(filePath);
+      await file.parent.create(recursive: true);
+      final encoded = <Map<String, Object?>>[
+        for (final report in reports)
+          <String, Object?>{
+            'failureType': report.failure.runtimeType.toString(),
+            'message': report.failure.message,
+            'code': report.failure.code,
+            'timestamp': report.timestamp.toIso8601String(),
+            'stackTrace': report.stackTrace?.toString(),
+            'attributes': report.attributes,
+          },
+      ];
+      await file.writeAsString(jsonEncode(encoded));
+    } catch (e, stackTrace) {
+      _logger.warning('Failed to persist failure reports', e, stackTrace);
+    }
+  }
+
+  /// Load persisted reports, or an empty list when nothing is stored.
+  Future<List<FailureReport>> load() async {
+    try {
+      final file = File(filePath);
+      if (!await file.exists()) return const <FailureReport>[];
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! List) return const <FailureReport>[];
+      final reports = <FailureReport>[];
+      for (final entry in decoded) {
+        if (entry is! Map) continue;
+        final message = entry['message'] as String? ?? 'persisted failure';
+        final code = entry['code'] as String?;
+        reports.add(
+          FailureReport(
+            failure: AppFailure.unexpected(
+              message: code == null ? message : '$message ($code)',
+            ),
+            timestamp:
+                DateTime.tryParse(entry['timestamp'] as String? ?? '') ??
+                DateTime.now(),
+            stackTrace: entry['stackTrace'] == null
+                ? null
+                : StackTrace.fromString(entry['stackTrace'] as String),
+            attributes: (entry['attributes'] as Map?)?.map(
+              (key, value) => MapEntry('$key', '$value'),
+            ),
+          ),
+        );
+      }
+      return reports;
+    } catch (e, stackTrace) {
+      _logger.warning(
+        'Failed to load persisted failure reports',
+        e,
+        stackTrace,
+      );
+      return const <FailureReport>[];
+    }
+  }
+
+  /// Delete the persistence file.
+  Future<void> clear() async {
+    try {
+      final file = File(filePath);
+      if (await file.exists()) await file.delete();
+    } catch (e, stackTrace) {
+      _logger.warning(
+        'Failed to clear the failure report store',
+        e,
+        stackTrace,
+      );
+    }
+  }
+}
