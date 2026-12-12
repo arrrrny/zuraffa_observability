@@ -82,7 +82,7 @@ class ZuraffaObservability {
     );
 
     if (exportLogs) {
-      registerOtelLogExporter(
+      await registerOtelLogExporter(
         OtelLogExporter(
           collectorBaseEndpoint: collectorEndpoint,
           serviceName: serviceName,
@@ -111,8 +111,12 @@ class ZuraffaObservability {
   }
 
   /// Registers [exporter] as the log pipeline and starts it.
-  void registerOtelLogExporter(OtelLogExporter exporter) {
-    _logExporter?.dispose();
+  ///
+  /// The previous exporter is disposed (and the dispose awaited) first, so
+  /// two exporters never listen on `Logger.root` at the same time and an
+  /// error from the old dispose is not left unhandled.
+  Future<void> registerOtelLogExporter(OtelLogExporter exporter) async {
+    await _logExporter?.dispose();
     _logExporter = exporter..start();
   }
 

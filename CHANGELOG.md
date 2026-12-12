@@ -24,6 +24,7 @@
     facade is gone.
   - Removed the v7 `ArtifactPublisher` wiring (no v8 counterpart).
 
+## 8.0.0-dev.1
 
 - **8.0.0-dev.1** — the v8 scraper-observability line (issue
   [#9](https://github.com/arrrrny/zuraffa_observability/issues/9),

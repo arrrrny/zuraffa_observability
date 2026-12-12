@@ -119,7 +119,7 @@ void main() {
           serviceName: 'global-capture-test',
         ),
       );
-      observability.registerOtelLogExporter(
+      await observability.registerOtelLogExporter(
         OtelLogExporter(
           collectorBaseEndpoint: Uri.parse('http://fake/v1/traces'),
           serviceName: 'global-capture-test',

@@ -184,7 +184,9 @@ class FailureReporterRegistry {
     }
 
     _queue = FailureReportQueue(
-      reporters: _reporters.values.toList(),
+      // A live view, not a snapshot: reporters registered (or unregistered)
+      // after this queue is created must still reach it.
+      reporters: _reporters.values,
       maxQueueSize: _maxQueueSize,
       maxBatchSize: _maxBatchSize,
       flushInterval: _flushInterval,

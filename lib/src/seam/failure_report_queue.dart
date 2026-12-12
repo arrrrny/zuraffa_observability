@@ -12,7 +12,9 @@ import 'retry_policy.dart';
 /// - Failures are enqueued and flushed periodically in batches
 /// - The queue has a maximum size; the oldest report is dropped when full
 /// - On flush, reports are delivered to every registered reporter
-/// - Failed deliveries are retried according to the [ReportRetryPolicy]
+/// - Failed deliveries are retried according to the [ReportRetryPolicy];
+///   a batch whose reporter exhausts the policy is dropped, not retried
+///   forever
 ///
 /// ## Persistence
 /// When a [FailureReportStore] is provided, reports survive app restarts:
@@ -44,7 +46,10 @@ class FailureReportQueue {
   final FailureReportStore? store;
 
   final List<FailureReport> _queue = [];
-  final List<FailureReporter> _reporters;
+
+  /// The registered reporters, read live on every use: a reporter registered
+  /// after this queue was created (or removed from it) is still honoured.
+  final Iterable<FailureReporter> _reporters;
   Timer? _flushTimer;
   bool _isDisposed = false;
   bool _isFlushing = false;
@@ -60,7 +65,7 @@ class FailureReportQueue {
   bool get isInitialized => _isInitialized;
 
   FailureReportQueue({
-    required List<FailureReporter> reporters,
+    required Iterable<FailureReporter> reporters,
     this.maxQueueSize = 256,
     this.maxBatchSize = 32,
     this.flushInterval = const Duration(seconds: 5),
@@ -120,8 +125,10 @@ class FailureReportQueue {
 
   /// Flush all queued reports to the reporters.
   ///
-  /// Reports are sent in batches of [maxBatchSize]. Failed batches are
-  /// retried according to [retryPolicy] and left queued for the next cycle.
+  /// Reports are sent in batches of [maxBatchSize]. Failed deliveries are
+  /// retried according to [retryPolicy]; a batch whose reporter gives up is
+  /// dropped, and an aborted flush (queue shutting down) leaves the batch
+  /// queued for persistence.
   Future<void> flush() async {
     if (_isDisposed || _isFlushing || _queue.isEmpty) return;
 
@@ -136,23 +143,38 @@ class FailureReportQueue {
         final batch = _queue.sublist(0, batchSize);
 
         var allSucceeded = true;
-        for (final reporter in _reporters) {
+        var aborted = false;
+        // Snapshot: the registry's live list may change while this batch is
+        // awaiting deliveries.
+        for (final reporter in _reporters.toList()) {
           final filteredBatch = batch
               .where((r) => reporter.shouldReport(r.failure))
               .toList();
           if (filteredBatch.isEmpty) continue;
 
-          final success = await _sendWithRetry(reporter, filteredBatch);
-          if (!success) {
-            allSucceeded = false;
+          switch (await _sendWithRetry(reporter, filteredBatch)) {
+            case _SendOutcome.delivered:
+              break;
+            case _SendOutcome.gaveUp:
+              allSucceeded = false;
+            case _SendOutcome.aborted:
+              allSucceeded = false;
+              aborted = true;
           }
         }
 
-        if (allSucceeded) {
-          _queue.removeRange(0, batchSize);
-        } else {
+        if (aborted) {
+          // The queue is shutting down: keep the batch for persistence.
           hadFailures = true;
-          // Stop flushing; the next cycle retries.
+          break;
+        }
+
+        // Drop the batch even when a reporter gave up: its retry policy
+        // said stop, so retrying it forever would only block the head of
+        // line (the give-up log already says the reports are dropped).
+        _queue.removeRange(0, batchSize);
+        if (!allSucceeded) {
+          hadFailures = true;
           break;
         }
       }
@@ -175,7 +197,7 @@ class FailureReportQueue {
   }
 
   /// Send a batch to a reporter, retrying per [retryPolicy].
-  Future<bool> _sendWithRetry(
+  Future<_SendOutcome> _sendWithRetry(
     FailureReporter reporter,
     List<FailureReport> batch,
   ) async {
@@ -185,7 +207,7 @@ class FailureReportQueue {
     while (true) {
       try {
         await reporter.reportBatch(batch);
-        return true;
+        return _SendOutcome.delivered;
       } catch (e, stackTrace) {
         _logger.warning(
           '${reporter.id} failed to report batch '
@@ -200,7 +222,7 @@ class FailureReportQueue {
             '${reporter.id}: giving up after ${attemptNumber + 1} attempts. '
             'Dropping ${batch.length} reports.',
           );
-          return false;
+          return _SendOutcome.gaveUp;
         }
 
         lastDelay = delay;
@@ -208,7 +230,7 @@ class FailureReportQueue {
 
         await Future<void>.delayed(delay);
 
-        if (_isDisposed) return false;
+        if (_isDisposed) return _SendOutcome.aborted;
       }
     }
   }
@@ -246,4 +268,16 @@ class FailureReportQueue {
     _queue.clear();
     _logger.info('FailureReportQueue disposed');
   }
+}
+
+/// Outcome of one reporter delivery attempt.
+enum _SendOutcome {
+  /// Every report in the batch was delivered.
+  delivered,
+
+  /// The retry policy was exhausted: the batch is dropped for this reporter.
+  gaveUp,
+
+  /// The queue was disposed mid-retry: the batch stays queued.
+  aborted,
 }

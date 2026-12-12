@@ -37,6 +37,9 @@ class ExponentialBackoffRetryPolicy extends ReportRetryPolicy {
   final int maxRetries;
 
   /// Maximum total elapsed time for all retries.
+  ///
+  /// Enforced against the accumulated retry delays: once the backoff
+  /// scheduled so far reaches it, [nextDelay] stops retrying.
   final Duration maxElapsed;
 
   /// Initial delay for the first retry.
@@ -53,6 +56,7 @@ class ExponentialBackoffRetryPolicy extends ReportRetryPolicy {
   @override
   Duration? nextDelay(int attemptNumber, Duration lastDelay) {
     if (attemptNumber >= maxRetries) return null;
+    if (_scheduledDelay(attemptNumber) >= maxElapsed) return null;
 
     // First retry uses the initial delay.
     if (attemptNumber == 0) return initialDelay;
@@ -63,6 +67,23 @@ class ExponentialBackoffRetryPolicy extends ReportRetryPolicy {
 
     // Cap at the max interval.
     return next > maxInterval ? maxInterval : next;
+  }
+
+  /// The total delay this policy has scheduled before [attemptNumber]
+  /// (attempt 0 is the first retry, so nothing is scheduled yet).
+  ///
+  /// The policy is stateless, so elapsed retry time is reconstructed from
+  /// the same backoff sequence [nextDelay] produces.
+  Duration _scheduledDelay(int attemptNumber) {
+    var elapsed = Duration.zero;
+    var delay = initialDelay;
+    for (var attempt = 0; attempt < attemptNumber; attempt++) {
+      elapsed += delay;
+      final nextMs = (delay.inMilliseconds * multiplier).round();
+      delay = Duration(milliseconds: nextMs);
+      if (delay > maxInterval) delay = maxInterval;
+    }
+    return elapsed;
   }
 }
 

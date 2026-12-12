@@ -14,6 +14,9 @@ final class _RecordingTraceObserver implements TraceObserver {
 }
 
 final class _FakeLogPort implements LogExportPort {
+  _FakeLogPort({this.failStart = false});
+
+  final bool failStart;
   int starts = 0;
   int flushes = 0;
   int stops = 0;
@@ -26,6 +29,9 @@ final class _FakeLogPort implements LogExportPort {
     required ZfaContext context,
   }) async {
     starts++;
+    if (failStart) {
+      return Result.err(AppFailure.unexpected(message: 'log export down'));
+    }
     return const Ok<void, AppFailure>(null);
   }
 
@@ -145,6 +151,7 @@ void main() {
         traceObserver: observer,
       );
       final context = ZfaContext.root();
+      final before = TraceObserver.instance;
 
       final first = await module.start(context);
       expect(first.isOk, isTrue);
@@ -157,6 +164,25 @@ void main() {
       await module.stop();
       await module.stop();
       expect(logPort.stops, 1);
+      // stop restores the observer start replaced.
+      expect(TraceObserver.instance, same(before));
+    });
+
+    test('a failed start leaves the trace observer untouched', () async {
+      final observer = _RecordingTraceObserver();
+      final module = ObservabilityModule(
+        logPort: _FakeLogPort(failStart: true),
+        traceObserver: observer,
+      );
+      final before = TraceObserver.instance;
+
+      final result = await module.start(ZfaContext.root());
+
+      expect(result.isErr, isTrue);
+      expect(TraceObserver.instance, same(before));
+
+      await module.stop();
+      expect(TraceObserver.instance, same(before));
     });
   });
 

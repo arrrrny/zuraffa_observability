@@ -43,6 +43,8 @@ export 'src/otel_failure_reporter.dart';
 export 'src/otel_tracer.dart';
 export 'src/seam/cost_snapshot.dart';
 export 'src/seam/failure_report.dart';
+export 'src/seam/failure_report_queue.dart';
+export 'src/seam/failure_report_store.dart';
 export 'src/seam/failure_reporter_registry.dart';
 export 'src/seam/log_level.dart';
 export 'src/seam/otel_log_exporter.dart';

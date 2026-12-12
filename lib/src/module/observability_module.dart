@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:logging/logging.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../seam/failure_reporter_registry.dart';
@@ -47,6 +48,8 @@ AppFailure? classifyObservabilityFailure(Object error, StackTrace stackTrace) {
 /// 3. [start] / [stop] — installs the trace observer, starts the log export
 ///    pipeline and tears it down in reverse order, idempotently.
 final class ObservabilityModule extends ZfaModule {
+  static final _logger = Logger('ObservabilityModule');
+
   /// Creates the module from its injected ports.
   ObservabilityModule({
     FailureReporterRegistry? failureRegistry,
@@ -91,6 +94,9 @@ final class ObservabilityModule extends ZfaModule {
   TraceObserver get traceObserver => _traceObserver;
 
   bool _started = false;
+
+  /// The observer [start] replaced, restored by [stop].
+  TraceObserver? _previousObserver;
 
   @override
   void registerDescriptors(ZfaTypeRegistry registry) {
@@ -137,8 +143,6 @@ final class ObservabilityModule extends ZfaModule {
       },
     );
     try {
-      TraceObserver.instance = _traceObserver;
-
       final logPort = _logPort;
       if (logPort != null) {
         final started = await logPort.startLogExport(context: context);
@@ -147,6 +151,10 @@ final class ObservabilityModule extends ZfaModule {
         }
       }
 
+      // Install the observer only after every start step succeeded: a module
+      // that failed to start must not leave global state behind.
+      _previousObserver = TraceObserver.instance;
+      TraceObserver.instance = _traceObserver;
       _started = true;
       return const Ok<void, AppFailure>(null);
     } on Object catch (error, stackTrace) {
@@ -161,9 +169,22 @@ final class ObservabilityModule extends ZfaModule {
     if (!_started) return;
     _started = false;
 
-    // Teardown never throws: a failing stop is logged by the port's own
-    // pipeline, and the reverse driver must be able to stop every module.
-    await _logPort?.stopLogExport(context: _rootContext);
+    // Teardown never throws: a failing stop is logged here, and the reverse
+    // driver must be able to stop every module.
+    final logPort = _logPort;
+    if (logPort != null) {
+      final stopped = await logPort.stopLogExport(context: _rootContext);
+      if (stopped case Err(:final failure)) {
+        _logger.warning('Log export failed to stop: ${failure.message}');
+      }
+    }
+
+    final previous = _previousObserver;
+    if (previous != null) {
+      TraceObserver.instance = previous;
+      _previousObserver = null;
+    }
+
     await _failureRegistry.flush();
   }
 
