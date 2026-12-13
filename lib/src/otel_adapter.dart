@@ -1,5 +1,5 @@
 import 'package:dartastic_opentelemetry/dartastic_opentelemetry.dart' as otel;
-import 'package:zuraffa/zuraffa.dart' show SimulationSpanCapture, SpanSnapshot;
+import 'seam/span_snapshot.dart';
 
 /// Certified OpenTelemetry simulation: a capture-and-assert exporter.
 ///

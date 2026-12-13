@@ -10,7 +10,7 @@ library;
 
 import 'dart:io';
 
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// The closed set of scraper failure kinds.
 enum ScraperFailureKind {
@@ -57,13 +57,17 @@ class ScraperFailure {
         ScraperFailureKind.network,
         isRetryable,
       ),
+      RateLimitFailure() => (ScraperFailureKind.retry, true),
       NotFoundFailure() => (ScraperFailureKind.notFound, false),
       PolicyDeniedFailure() => (ScraperFailureKind.policy, false),
+      UnauthenticatedFailure() => (ScraperFailureKind.policy, false),
       StorageFailure() => (ScraperFailureKind.storage, false),
       // A boundary/validation failure is a parser failure for a scraper: the
       // decoded payload did not satisfy the entity's trust boundary.
       BoundaryViolationFailure() => (ScraperFailureKind.parser, false),
       ConflictFailure() => (ScraperFailureKind.retry, true),
+      CompositeAbortFailure() => (ScraperFailureKind.unknown, false),
+      SyncCursorRejectedFailure() => (ScraperFailureKind.retry, false),
       UnexpectedFailure() => (ScraperFailureKind.unknown, false),
     };
     return ScraperFailure(

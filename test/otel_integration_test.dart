@@ -4,7 +4,7 @@ library;
 // ignore_for_file: avoid_print
 
 import 'package:test/test.dart';
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
 
 void main() {
@@ -13,9 +13,11 @@ void main() {
 
   group('OtelFailureReporter integration', () {
     late FailureReporterRegistry registry;
+    late ZuraffaObservability observability;
 
     setUp(() async {
       registry = FailureReporterRegistry.instance;
+      observability = ZuraffaObservability(failureRegistry: registry);
       await registry.reset();
     });
 
@@ -72,28 +74,12 @@ void main() {
         AppFailure.network(message: 'Connection refused'),
         AppFailure.boundaryViolation(
           message: 'Invalid email',
-          violations: const [
-            FieldViolation(
-              path: '/email',
-              expected: 'a valid email address',
-              actual: 'not-an-email',
-            ),
-          ],
+          violations: const [],
         ),
-        AppFailure.notFound(
-          message: 'User not found',
-          resourceType: 'User',
-          resourceId: 'usr-404',
-        ),
-        AppFailure.policyDenied(
-          message: 'Token expired',
-          reason: 'unauthorized',
-        ),
-        AppFailure.timeout(
-          message: 'DB query timed out',
-          timeout: const Duration(seconds: 30),
-        ),
-        AppFailure.storage(message: 'Cache read failed', layer: 'cache'),
+        AppFailure.notFound(message: 'User not found'),
+        AppFailure.policyDenied(message: 'Token expired', code: 'unauthorized'),
+        AppFailure.timeout(message: 'DB query timed out'),
+        AppFailure.storage(message: 'Cache read failed'),
         AppFailure.unexpected(message: 'Something unexpected happened'),
       ];
 
@@ -172,8 +158,8 @@ void main() {
     });
 
     test('Zuraffa convenience API works end-to-end', () async {
-      // Use the Zuraffa class convenience method
-      await ZuraffaObservability.enableOtelReporting(
+      // Use the observability facade convenience method
+      await observability.enableOtelReporting(
         collectorEndpoint: collectorEndpoint,
         serviceName: 'zuraffa-convenience-test',
         retryPolicy: const NoRetryPolicy(),
@@ -188,8 +174,8 @@ void main() {
         attributes: {'test.name': 'zuraffa_convenience'},
       );
 
-      await Zuraffa.flushFailureReports();
-      await Zuraffa.disposeFailureReporters();
+      await observability.flushFailureReports();
+      await observability.disposeFailureReporters();
 
       print('✅ Zuraffa convenience API exported successfully');
     });

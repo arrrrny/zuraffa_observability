@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:logging/logging.dart';
-import 'package:zuraffa/zuraffa.dart' show TraceObserver;
+import 'seam/trace_observer.dart';
 import 'package:dartastic_opentelemetry/dartastic_opentelemetry.dart'
     show
         APISpan,

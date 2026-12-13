@@ -1,7 +1,9 @@
 import 'dart:async';
 
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
+import '../seam/cost_snapshot.dart';
+import '../seam/telemetry_span.dart';
 import 'scraper_failure_taxonomy.dart';
 import 'span_recorder.dart';
 import 'telemetry_dimensions.dart';
@@ -32,9 +34,19 @@ class ScraperTelemetry {
     this.context, {
     TelemetrySpanExporter? exporter,
     this.redactionPolicy = RedactionTrustPolicy.strict,
-  }) : exporter = exporter ?? InMemoryTelemetrySpanExporter();
+    TelemetrySpan? parent,
+  }) : exporter = exporter ?? InMemoryTelemetrySpanExporter(),
+       _rootSpan =
+           parent ??
+           TelemetrySpan(
+             operation: 'scraper.session',
+             attributes: <String, String>{
+               'trace.id': context.traceId,
+               'span.id': context.spanId,
+             },
+           );
 
-  /// The v8 context whose span is the causal parent and whose ledger meters cost.
+  /// The v8 context whose ledger meters cost (its ids seed the session span).
   final ZfaContext context;
 
   /// The sink every ended span is exported to.
@@ -44,9 +56,22 @@ class ScraperTelemetry {
   final RedactionTrustPolicy redactionPolicy;
 
   final Set<String> _recordedCostIds = <String>{};
+  final TelemetrySpan _rootSpan;
+
+  int _inputTokens = 0;
+  int _outputTokens = 0;
+  double _cost = 0;
 
   /// A detached view of the running cost total.
-  ZfaCostSnapshot get costSnapshot => context.cost.snapshot;
+  ///
+  /// The kernel ledger meters a request budget, not the input/output split,
+  /// so the package keeps this richer snapshot itself and mirrors its total
+  /// into [ZfaContext.costLedger] when the context carries one.
+  ZfaCostSnapshot get costSnapshot => ZfaCostSnapshot(
+    inputTokens: _inputTokens,
+    outputTokens: _outputTokens,
+    cost: _cost,
+  );
 
   /// Runs [body] inside a child [TelemetrySpan] named [operation].
   ///
@@ -62,7 +87,7 @@ class ScraperTelemetry {
   }) async {
     final span = TelemetrySpan(
       operation: operation,
-      parent: context.span,
+      parent: _rootSpan,
       attributes: TelemetryRedaction.redactAttributes(
         attributes,
         policy: redactionPolicy,
@@ -95,7 +120,7 @@ class ScraperTelemetry {
   }) {
     final span = TelemetrySpan(
       operation: operation,
-      parent: context.span,
+      parent: _rootSpan,
       attributes: TelemetryRedaction.redactAttributes(
         attributes,
         policy: redactionPolicy,
@@ -117,10 +142,12 @@ class ScraperTelemetry {
     double cost = 0,
   }) {
     if (!_recordedCostIds.add(id)) return;
-    context.cost.record(
-      inputTokens: inputTokens,
-      outputTokens: outputTokens,
-      cost: cost,
+    _inputTokens += inputTokens;
+    _outputTokens += outputTokens;
+    _cost += cost;
+    context.costLedger?.recordCost(
+      tokens: inputTokens + outputTokens,
+      usd: cost,
     );
   }
 

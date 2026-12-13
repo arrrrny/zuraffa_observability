@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
 
 void main() {
@@ -42,7 +42,7 @@ void main() {
       // A validation/boundary failure is a parser failure for a scraper.
       expect(
         ScraperFailure.fromAppFailure(
-          AppFailure.boundaryViolation(message: 'x'),
+          AppFailure.boundaryViolation(message: 'x', violations: const []),
         ).kind,
         ScraperFailureKind.parser,
       );

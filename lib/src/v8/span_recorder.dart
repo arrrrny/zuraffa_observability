@@ -1,4 +1,4 @@
-import 'package:zuraffa/zuraffa.dart';
+import '../seam/telemetry_span.dart';
 
 /// A sink for ended v8 [TelemetrySpan]s (OBS-V8-000).
 ///

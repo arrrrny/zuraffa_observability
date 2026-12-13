@@ -7,7 +7,6 @@
 library;
 
 import 'package:test/test.dart';
-import 'package:zuraffa/zuraffa.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
 
 void main() {
@@ -19,7 +18,7 @@ void main() {
     // The companion's init() is the only wiring step — exercise it
     // directly so an empty implementation cannot pass (review finding
     // on #1678).
-    ZuraffaObservability.init();
+    ZuraffaObservability(traceObserver: OtelTracer.instance).init();
 
     expect(TraceObserver.instance, same(OtelTracer.instance));
     expect(TraceObserver.instance, isA<TraceObserver>());

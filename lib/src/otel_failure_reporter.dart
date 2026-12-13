@@ -12,7 +12,9 @@ import 'package:dartastic_opentelemetry/dartastic_opentelemetry.dart'
 
 import 'otel_tracer.dart';
 
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import 'seam/failure_report.dart';
 
 /// OpenTelemetry failure reporter — shipped opinionated with Zuraffa.
 ///
@@ -109,13 +111,10 @@ class OtelFailureReporter extends FailureReporter {
     }
     _tracer = _globalTracerProvider().getTracer(instrumentationName);
 
-    // Wire OtelTracer's active span context into ArtifactPublisher so that
-    // every published artifact is automatically stamped with trace_id/span_id.
+    // Keep the tracer's instrumentation scope aligned with this reporter.
+    // The v7 ArtifactPublisher wiring has no v8 counterpart in zuraffa_core,
+    // so it is not carried over.
     OtelTracer.instance.instrumentationName = instrumentationName;
-    ArtifactPublisher.instance.spanContextProvider = () => (
-      traceId: OtelTracer.instance.currentTraceId,
-      spanId: OtelTracer.instance.currentSpanId,
-    );
   }
 
   @override
@@ -183,57 +182,60 @@ class OtelFailureReporter extends FailureReporter {
     void add(Map<String, Object> attributes) =>
         span.addAttributes(Attributes.of(attributes));
 
+    // `kind` is the kernel's exhaustive stable variant tag, so a new union
+    // variant can never silently lose its classification here.
+    add(<String, Object>{
+      'failure.category': failure.kind,
+      'failure.retryable': failure.isRetryable,
+      if (failure.code != null) 'failure.code': failure.code!,
+    });
+
     switch (failure) {
-      case NetworkFailure(:final statusCode):
-        add(<String, Object>{'failure.category': 'network'});
+      case NetworkFailure(:final statusCode, :final reason, :final vendorCode):
         if (statusCode != null) {
           add(<String, Object>{'http.status_code': statusCode});
         }
-      case TimeoutFailure(:final timeout):
-        add(<String, Object>{'failure.category': 'timeout'});
-        if (timeout != null) {
-          add(<String, Object>{'failure.timeout_ms': timeout.inMilliseconds});
+        if (reason != null) {
+          add(<String, Object>{'network.reason': reason.name});
+        }
+        if (vendorCode != null) {
+          add(<String, Object>{'network.vendor_code': vendorCode});
         }
       case BoundaryViolationFailure(:final violations):
         add(<String, Object>{
-          'failure.category': 'validation',
           'failure.fields': violations.map((v) => v.path).toSet().join(','),
         });
-      case PolicyDeniedFailure(:final reason):
-        add(<String, Object>{
-          'failure.category': 'auth',
-          'failure.auth_type': reason,
-        });
-      case NotFoundFailure(:final resourceType, :final resourceId):
-        add(<String, Object>{'failure.category': 'not_found'});
-        if (resourceType != null) {
-          add(<String, Object>{'failure.resource_type': resourceType});
+      case RateLimitFailure(:final retryAfter, :final scope):
+        if (retryAfter != null) {
+          add(<String, Object>{
+            'rate_limit.retry_after_ms': retryAfter.inMilliseconds,
+          });
         }
-        if (resourceId != null) {
-          add(<String, Object>{'failure.resource_id': resourceId});
+        if (scope != null) {
+          add(<String, Object>{'rate_limit.scope': scope});
         }
-      case ConflictFailure():
-        add(<String, Object>{'failure.category': 'conflict'});
+      case UnauthenticatedFailure(:final provider, :final renewalHint):
+        if (provider != null) {
+          add(<String, Object>{'auth.provider': provider});
+        }
+        if (renewalHint != null) {
+          add(<String, Object>{'auth.renewal_hint': renewalHint});
+        }
+      case CompositeAbortFailure(:final attemptedCompensations):
+        add(<String, Object>{'failure.compensations': attemptedCompensations});
+      case InterruptedFailure(:final requestId):
+        if (requestId != null) {
+          add(<String, Object>{'failure.request_id': requestId});
+        }
       case CancelledFailure():
-        add(<String, Object>{'failure.category': 'cancellation'});
-      case InterruptedFailure(:final intentDigest):
-        add(<String, Object>{'failure.category': 'interrupted'});
-        if (intentDigest != null) {
-          add(<String, Object>{'failure.intent_digest': intentDigest});
-        }
-      case StorageFailure(:final layer):
-        add(<String, Object>{
-          'failure.category': 'storage',
-          'failure.storage_layer': layer,
-        });
-      case UnexpectedFailure(:final cause, :final stackTrace):
-        add(<String, Object>{'failure.category': 'unknown'});
-        if (cause != null) {
-          add(<String, Object>{'failure.cause': cause});
-        }
-        if (stackTrace != null) {
-          add(<String, Object>{'failure.stacktrace': stackTrace});
-        }
+      case TimeoutFailure():
+      case ConflictFailure():
+      case NotFoundFailure():
+      case PolicyDeniedFailure():
+      case StorageFailure():
+      case SyncCursorRejectedFailure():
+      case UnexpectedFailure():
+        break;
     }
   }
 

@@ -1,18 +1,41 @@
 import 'dart:async';
 
 import 'package:logging/logging.dart';
-import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'otel_failure_reporter.dart';
-import 'otel_tracer.dart';
+import 'seam/failure_report.dart';
+import 'seam/failure_reporter_registry.dart';
+import 'seam/log_level.dart';
+import 'seam/otel_log_exporter.dart';
+import 'seam/retry_policy.dart';
+import 'seam/trace_observer.dart';
 
 /// Facade for the observability capability.
 ///
 /// The core `Zuraffa.enableOtelReporting(...)` convenience moved here
-/// (spec 1653-trim-heavy-deps, issue #1661): call [init] plus
-/// [enableOtelReporting] during startup after `Zuraffa.init`.
+/// (spec 1653-trim-heavy-deps, issue #1661). In v8 the facade is a plain
+/// object composed by `ObservabilityModule` or by the app: the failure
+/// registry, the trace observer and the log exporter are injected through the
+/// constructor instead of reaching into a global service locator.
 class ZuraffaObservability {
-  ZuraffaObservability._();
+  /// Creates a facade over [failureRegistry] and [traceObserver].
+  ///
+  /// [failureRegistry] defaults to the process-wide registry so ambient hooks
+  /// keep working; tests and the module inject their own.
+  ZuraffaObservability({
+    FailureReporterRegistry? failureRegistry,
+    TraceObserver? traceObserver,
+    OtelLogExporter? logExporter,
+  }) : failureRegistry = failureRegistry ?? FailureReporterRegistry.instance,
+       _traceObserver = traceObserver ?? const NoOpTraceObserver(),
+       _logExporter = logExporter;
+
+  /// The registry every failure report is routed through.
+  final FailureReporterRegistry failureRegistry;
+
+  final TraceObserver _traceObserver;
+  OtelLogExporter? _logExporter;
 
   /// The logger uncaught errors are funnelled through.
   ///
@@ -20,27 +43,22 @@ class ZuraffaObservability {
   /// [OtelLogExporter] (which listens on `Logger.root.onRecord` for
   /// `remoteLogLevel` and above) and batched to OTLP `/v1/logs` with
   /// `exception.type` / `exception.message` / `exception.stacktrace`
-  /// attributes — no new export path.
+  /// attributes.
   static final Logger _captureLogger = Logger('ZuraffaErrorCapture');
 
-  /// Whether [installGlobalErrorCapture] has armed the zone/isolate capture.
-  static bool _installed = false;
+  bool _installed = false;
+  Zone? _captureZone;
 
-  /// The zone armed by [installGlobalErrorCapture], or `null` before it ran.
-  static Zone? _captureZone;
-
-  /// Wires the otel-backed [TraceObserver] so core hooks and use cases
-  /// surface real trace/span ids.
-  static void init() {
-    TraceObserver.instance = OtelTracer.instance;
+  /// Wires the otel-backed [TraceObserver] so hooks and use cases surface
+  /// real trace/span ids.
+  TraceObserver init() {
+    TraceObserver.instance = _traceObserver;
+    return _traceObserver;
   }
 
   /// One-call OpenTelemetry failure reporting (the former
-  /// `Zuraffa.enableOtelReporting`). When [exportLogs] is true, an
-  /// [OtelLogExporter] is built and registered with
-  /// `Zuraffa.registerOtelLogExporter` so remote log export survives the
-  /// spec-1653 move 1:1 (review finding on #1678).
-  static Future<void> enableOtelReporting({
+  /// `Zuraffa.enableOtelReporting`).
+  Future<void> enableOtelReporting({
     required Uri collectorEndpoint,
     required String serviceName,
     String? apiKey,
@@ -51,7 +69,7 @@ class ZuraffaObservability {
     bool exportLogs = false,
     ZuraffaLogLevel remoteLogLevel = ZuraffaLogLevel.warning,
   }) async {
-    await Zuraffa.addFailureReporter(
+    await addFailureReporter(
       OtelFailureReporter(
         collectorEndpoint: collectorEndpoint,
         serviceName: serviceName,
@@ -64,46 +82,65 @@ class ZuraffaObservability {
     );
 
     if (exportLogs) {
-      Zuraffa.registerOtelLogExporter(
+      await registerOtelLogExporter(
         OtelLogExporter(
           collectorBaseEndpoint: collectorEndpoint,
           serviceName: serviceName,
           apiKey: apiKey,
           remoteLogLevel: remoteLogLevel,
-        )..start(),
+        ),
       );
     }
   }
 
+  /// Configures the queue and registers [reporter] with it.
+  Future<void> addFailureReporter(
+    FailureReporter reporter, {
+    ReportRetryPolicy? retryPolicy,
+    int? maxQueueSize,
+    Duration? flushInterval,
+    bool? persistFailures,
+  }) async {
+    failureRegistry.configure(
+      retryPolicy: retryPolicy,
+      maxQueueSize: maxQueueSize,
+      flushInterval: flushInterval,
+      persistFailures: persistFailures,
+    );
+    await failureRegistry.register(reporter);
+  }
+
+  /// Registers [exporter] as the log pipeline and starts it.
+  ///
+  /// The previous exporter is disposed (and the dispose awaited) first, so
+  /// two exporters never listen on `Logger.root` at the same time and an
+  /// error from the old dispose is not left unhandled.
+  Future<void> registerOtelLogExporter(OtelLogExporter exporter) async {
+    await _logExporter?.dispose();
+    _logExporter = exporter..start();
+  }
+
+  /// Flushes every pending failure report.
+  Future<void> flushFailureReports() => failureRegistry.flush();
+
+  /// Disposes the log exporter and every registered failure reporter.
+  Future<void> disposeFailureReporters() async {
+    await _logExporter?.dispose();
+    _logExporter = null;
+    await failureRegistry.dispose();
+  }
+
   /// Pure-Dart half of global error capture.
   ///
-  /// Call after [init] + [enableOtelReporting]. It forks the **current** zone
+  /// Call after [init] + [enableOtelReporting]. Forks the **current** zone
   /// with an uncaught-error handler, so an error that escapes every
-  /// `try`/`catch` in the guarded zone (and every zone it forks) still reaches
-  /// telemetry:
-  ///
-  /// - it is logged at `SEVERE` through [Logger] `ZuraffaErrorCapture`, which
-  ///   the already-registered [OtelLogExporter] batches to OTLP `/v1/logs`
-  ///   with `exception.type` / `exception.message` / `exception.stacktrace`
-  ///   attributes; and
-  /// - when [reportUncaughtAsSpan] is true (the default), it is *also*
-  ///   reported as an [AppFailure] (classified by `AppFailure.from`, an
-  ///   [UnexpectedFailure] for an unknown error) through
-  ///   [FailureReporterRegistry] so it
-  ///   becomes a `failure.*` span via the registered [OtelFailureReporter].
-  ///
-  /// The returned [Zone] is the guarded zone: run the app (or its
-  /// `runZonedGuarded` bootstrap) inside it so its uncaught errors hit the
-  /// handler — `Zone.current.fork(...)` is the pure-Dart equivalent of the
-  /// companion `Zuraffa.installUncaughtErrorHandlers` being added to core.
-  /// In practice the Flutter half (`FlutterError.onError` /
-  /// `PlatformDispatcher.instance.onError`) lives in `zuraffa_flutter`'s
-  /// `ZuraffaFlutterErrorCapture.install()`, and the whole app boots through
-  /// `Zuraffa.runGuarded(...)` (see the README's "Complete capture wiring"
-  /// section).
+  /// `try`/`catch` in the guarded zone still reaches telemetry: it is logged
+  /// at SEVERE through `ZuraffaErrorCapture` (→ [OtelLogExporter]), and when
+  /// [reportUncaughtAsSpan] is true it is also reported as an [AppFailure]
+  /// through [failureRegistry] (→ `failure.*` span via [OtelFailureReporter]).
   ///
   /// Idempotent: a second call returns the zone armed by the first.
-  static Future<Zone> installGlobalErrorCapture({
+  Future<Zone> installGlobalErrorCapture({
     bool reportUncaughtAsSpan = true,
   }) async {
     if (_installed) return _captureZone!;
@@ -121,18 +158,18 @@ class ZuraffaObservability {
   }
 
   /// The zone armed by [installGlobalErrorCapture], or `null` before it ran.
-  static Zone? get captureZone => _captureZone;
+  Zone? get captureZone => _captureZone;
 
   /// Resets the capture state so [installGlobalErrorCapture] arms a fresh
   /// zone. Test-only: production callers never need this.
-  static void resetCaptureForTesting() {
+  void resetCaptureForTesting() {
     _installed = false;
     _captureZone = null;
   }
 
-  /// The funnel every uncaught error lands in: log SEVERE (→ OtelLogExporter)
+  /// The funnel every uncaught error lands in: log SEVERE (→ log exporter)
   /// and optionally report a failure span.
-  static void _captureUncaught(
+  void _captureUncaught(
     Object error,
     StackTrace stackTrace,
     bool reportUncaughtAsSpan,
@@ -140,8 +177,9 @@ class ZuraffaObservability {
     _captureLogger.severe('Uncaught error', error, stackTrace);
 
     if (reportUncaughtAsSpan) {
-      FailureReporterRegistry.instance.reportFailure(
+      failureRegistry.reportFailure(
         AppFailure.from(error, stackTrace),
+        stackTrace: stackTrace,
       );
     }
   }
