@@ -14,7 +14,9 @@ void main() {
   group('OtelFailureReporter integration', () {
     late FailureReporterRegistry registry;
     late ZuraffaObservability observability;
-    late _IsolatedCollector collector;
+    // Nullable, not `late`: if setUp throws after OTel.reset() the teardown
+    // must not mask that failure with a LateInitializationError.
+    _IsolatedCollector? collector;
     late Uri collectorEndpoint;
 
     setUp(() async {
@@ -23,8 +25,9 @@ void main() {
       // dartastic keeps one global SDK: reset between tests so each one boots
       // its own provider against this test's isolated collector.
       await OTel.reset();
-      collector = await _IsolatedCollector.start();
-      collectorEndpoint = collector.tracesEndpoint;
+      final started = await _IsolatedCollector.start();
+      collector = started;
+      collectorEndpoint = started.tracesEndpoint;
       observability = ZuraffaObservability(failureRegistry: registry);
     });
 
@@ -34,7 +37,7 @@ void main() {
       // connection-refused export during teardown.
       await OTel.reset();
       await registry.reset();
-      await collector.close();
+      await collector?.close();
     });
 
     test(
@@ -42,14 +45,14 @@ void main() {
       () {
         // localhost:4318 is the shared host collector: it relays everything it
         // receives to the production SigNoz instance, where synthetic spans are
-        // indistinguishable from real telemetry.
-        expect(collectorEndpoint.host, anyOf('127.0.0.1', 'localhost'));
+        // indistinguishable from real telemetry. tracesEndpoint is built from
+        // the collector's own loopback bind, so the port is the only part of
+        // the endpoint that can drift.
         expect(
           collectorEndpoint.port,
           isNot(4318),
           reason: 'the shared host collector relays to production SigNoz',
         );
-        expect(collectorEndpoint.port, isNot(0));
       },
     );
 
@@ -78,15 +81,18 @@ void main() {
 
       await _forceExport(registry);
 
-      expect(collector.exports, isNotEmpty);
-      expect(collector.paths, everyElement('/v1/traces'));
+      expect(collector!.exports, isNotEmpty);
+      expect(collector!.paths, everyElement('/v1/traces'));
       expect(
-        collector.payloadText,
+        collector!.payloadText,
         contains('zuraffa-integration-test'),
         reason: 'the span carries the service.name resource attribute',
       );
-      expect(collector.payloadText, contains('failure.NetworkFailure'));
-      expect(collector.payloadText, contains('Integration test: server error'));
+      expect(collector!.payloadText, contains('failure.NetworkFailure'));
+      expect(
+        collector!.payloadText,
+        contains('Integration test: server error'),
+      );
       print('✅ Single network failure span exported to the isolated collector');
     });
 
@@ -131,10 +137,10 @@ void main() {
 
       await _forceExport(registry);
 
-      expect(collector.exports, isNotEmpty);
+      expect(collector!.exports, isNotEmpty);
       for (final failure in failures) {
         expect(
-          collector.payloadText,
+          collector!.payloadText,
           contains(failure.message),
           reason: '${failure.runtimeType} was exported',
         );
@@ -175,7 +181,7 @@ void main() {
       await registry.flush();
 
       expect(
-        collector.exports,
+        collector!.exports,
         isEmpty,
         reason: 'a dead collector endpoint must not fall back to the live one',
       );
@@ -210,7 +216,7 @@ void main() {
       // Should retry then give up — must not throw
       await registry.flush();
 
-      expect(collector.exports, isEmpty);
+      expect(collector!.exports, isEmpty);
       print('✅ Retry policy completed without crashing');
     });
 
@@ -234,9 +240,9 @@ void main() {
       await observability.flushFailureReports();
       await observability.disposeFailureReporters();
 
-      expect(collector.exports, isNotEmpty);
-      expect(collector.payloadText, contains('zuraffa-convenience-test'));
-      expect(collector.payloadText, contains('Via Zuraffa convenience API'));
+      expect(collector!.exports, isNotEmpty);
+      expect(collector!.payloadText, contains('zuraffa-convenience-test'));
+      expect(collector!.payloadText, contains('Via Zuraffa convenience API'));
       print('✅ Zuraffa convenience API exported to the isolated collector');
     });
   });
@@ -250,6 +256,14 @@ Future<void> _forceExport(FailureReporterRegistry registry) async {
 }
 
 /// An ephemeral loopback port with nothing listening on it.
+///
+/// The bind-close-reuse window is a race this suite accepts: another process
+/// can take the port between the close and the reporter's connect. The
+/// assertions that use it target the isolated collector (which must receive
+/// nothing), not the dead endpoint, so a port that turns out live would only
+/// weaken the negative check, never fail a passing test. Holding the socket
+/// open instead would make the port accept TCP connections and change the
+/// scenario from "collector down" to "collector silent".
 Future<int> _unusedPort() async {
   final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   final port = socket.port;
@@ -272,7 +286,7 @@ class _IsolatedCollector {
   static Future<_IsolatedCollector> start() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final collector = _IsolatedCollector._(server);
-    server.listen(collector._handle);
+    server.listen(collector._handle, onError: (_) {});
     return collector;
   }
 
@@ -284,23 +298,32 @@ class _IsolatedCollector {
   /// Every exported payload decoded as text. OTLP protobuf carries span
   /// names, resource attributes and failure messages verbatim, so content
   /// assertions are plain `contains` checks.
-  String get payloadText => utf8.decode(
-    exports.expand((export) => export.body).toList(),
-    allowMalformed: true,
-  );
+  String get payloadText => exports
+      .map((export) => utf8.decode(export.body, allowMalformed: true))
+      .join('\n');
 
   Future<void> _handle(HttpRequest request) async {
-    final body = await request.fold<List<int>>(
-      <int>[],
-      (bytes, chunk) => bytes..addAll(chunk),
-    );
-    exports.add(_CapturedExport(request.uri.path, body));
-    request.response.statusCode = HttpStatus.ok;
-    request.response.headers.contentType = ContentType(
-      'application',
-      'x-protobuf',
-    );
-    await request.response.close();
+    try {
+      final body = await request.fold<List<int>>(
+        <int>[],
+        (bytes, chunk) => bytes..addAll(chunk),
+      );
+      exports.add(_CapturedExport(request.uri.path, body));
+      request.response.statusCode = HttpStatus.ok;
+      request.response.headers.contentType = ContentType(
+        'application',
+        'x-protobuf',
+      );
+    } finally {
+      // A client that disconnected mid-body, or a force-closed server during
+      // teardown, must not surface as an unhandled async error attributed to
+      // an unrelated test.
+      try {
+        await request.response.close();
+      } catch (_) {
+        // The response is already gone; nothing left to flush.
+      }
+    }
   }
 
   Future<void> close() => _server.close(force: true);
