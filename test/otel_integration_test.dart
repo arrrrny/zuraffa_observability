@@ -3,27 +3,55 @@ library;
 
 // ignore_for_file: avoid_print
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
 
 void main() {
-  // Default OTLP HTTP endpoint on local Docker collector
-  final collectorEndpoint = Uri.parse('http://localhost:4318/v1/traces');
-
   group('OtelFailureReporter integration', () {
     late FailureReporterRegistry registry;
     late ZuraffaObservability observability;
+    late _IsolatedCollector collector;
+    late Uri collectorEndpoint;
 
     setUp(() async {
       registry = FailureReporterRegistry.instance;
-      observability = ZuraffaObservability(failureRegistry: registry);
       await registry.reset();
+      // dartastic keeps one global SDK: reset between tests so each one boots
+      // its own provider against this test's isolated collector.
+      await OTel.reset();
+      collector = await _IsolatedCollector.start();
+      collectorEndpoint = collector.tracesEndpoint;
+      observability = ZuraffaObservability(failureRegistry: registry);
     });
 
     tearDown(() async {
+      // Drop the SDK first: the registry's dispose flushes it, and a pending
+      // batch from the deliberately-dead-collector tests would otherwise log a
+      // connection-refused export during teardown.
+      await OTel.reset();
       await registry.reset();
+      await collector.close();
     });
+
+    test(
+      'targets an isolated local collector, never the shared host collector',
+      () {
+        // localhost:4318 is the shared host collector: it relays everything it
+        // receives to the production SigNoz instance, where synthetic spans are
+        // indistinguishable from real telemetry.
+        expect(collectorEndpoint.host, anyOf('127.0.0.1', 'localhost'));
+        expect(
+          collectorEndpoint.port,
+          isNot(4318),
+          reason: 'the shared host collector relays to production SigNoz',
+        );
+        expect(collectorEndpoint.port, isNot(0));
+      },
+    );
 
     test('sends a single network failure span to the collector', () async {
       // Configure with no automatic flush — we'll flush manually
@@ -48,11 +76,18 @@ void main() {
         attributes: {'test.name': 'single_server_failure'},
       );
 
-      // Flush and wait for export
-      await registry.flush();
+      await _forceExport(registry);
 
-      // If we got here without throwing, the collector accepted the trace
-      print('✅ Single network failure span exported successfully');
+      expect(collector.exports, isNotEmpty);
+      expect(collector.paths, everyElement('/v1/traces'));
+      expect(
+        collector.payloadText,
+        contains('zuraffa-integration-test'),
+        reason: 'the span carries the service.name resource attribute',
+      );
+      expect(collector.payloadText, contains('failure.NetworkFailure'));
+      expect(collector.payloadText, contains('Integration test: server error'));
+      print('✅ Single network failure span exported to the isolated collector');
     });
 
     test('sends multiple failure types in a batch', () async {
@@ -94,9 +129,19 @@ void main() {
         );
       }
 
-      await registry.flush();
+      await _forceExport(registry);
 
-      print('✅ ${failures.length} failure spans exported successfully');
+      expect(collector.exports, isNotEmpty);
+      for (final failure in failures) {
+        expect(
+          collector.payloadText,
+          contains(failure.message),
+          reason: '${failure.runtimeType} was exported',
+        );
+      }
+      print(
+        '✅ ${failures.length} failure spans exported to the isolated collector',
+      );
     });
 
     // The v7 "UseCase auto-reports to the registry" path was a Hook feature;
@@ -110,10 +155,13 @@ void main() {
         retryPolicy: const NoRetryPolicy(),
       );
 
-      // Point to a non-existent collector
+      // Point to a port nothing listens on.
+      final deadEndpoint = Uri.parse(
+        'http://127.0.0.1:${await _unusedPort()}/v1/traces',
+      );
       await registry.register(
         OtelFailureReporter(
-          collectorEndpoint: Uri.parse('http://localhost:19999/v1/traces'),
+          collectorEndpoint: deadEndpoint,
           serviceName: 'zuraffa-integration-test',
         ),
       );
@@ -126,6 +174,11 @@ void main() {
       // Should not throw — fire-and-forget with NoRetryPolicy
       await registry.flush();
 
+      expect(
+        collector.exports,
+        isEmpty,
+        reason: 'a dead collector endpoint must not fall back to the live one',
+      );
       print('✅ Gracefully handled collector-down scenario');
     });
 
@@ -138,10 +191,13 @@ void main() {
         ),
       );
 
-      // Point to a non-existent collector
+      // Point to a port nothing listens on.
+      final deadEndpoint = Uri.parse(
+        'http://127.0.0.1:${await _unusedPort()}/v1/traces',
+      );
       await registry.register(
         OtelFailureReporter(
-          collectorEndpoint: Uri.parse('http://localhost:19999/v1/traces'),
+          collectorEndpoint: deadEndpoint,
           serviceName: 'zuraffa-integration-test',
         ),
       );
@@ -154,6 +210,7 @@ void main() {
       // Should retry then give up — must not throw
       await registry.flush();
 
+      expect(collector.exports, isEmpty);
       print('✅ Retry policy completed without crashing');
     });
 
@@ -177,7 +234,81 @@ void main() {
       await observability.flushFailureReports();
       await observability.disposeFailureReporters();
 
-      print('✅ Zuraffa convenience API exported successfully');
+      expect(collector.exports, isNotEmpty);
+      expect(collector.payloadText, contains('zuraffa-convenience-test'));
+      expect(collector.payloadText, contains('Via Zuraffa convenience API'));
+      print('✅ Zuraffa convenience API exported to the isolated collector');
     });
   });
+}
+
+/// Flushes the registry queue and then the SDK's batch span processor, so an
+/// assertion never races the batch export.
+Future<void> _forceExport(FailureReporterRegistry registry) async {
+  await registry.flush();
+  await OTel.tracerProvider().forceFlush();
+}
+
+/// An ephemeral loopback port with nothing listening on it.
+Future<int> _unusedPort() async {
+  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final port = socket.port;
+  await socket.close();
+  return port;
+}
+
+/// An isolated, in-process OTLP/HTTP collector.
+///
+/// It binds an ephemeral loopback port, records every exported request and
+/// answers 200. The integration suite talks to THIS collector only, so no
+/// synthetic span can reach the shared host collector on `localhost:4318`
+/// (which relays everything to the production SigNoz instance).
+class _IsolatedCollector {
+  _IsolatedCollector._(this._server);
+
+  final HttpServer _server;
+  final List<_CapturedExport> exports = <_CapturedExport>[];
+
+  static Future<_IsolatedCollector> start() async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final collector = _IsolatedCollector._(server);
+    server.listen(collector._handle);
+    return collector;
+  }
+
+  Uri get tracesEndpoint =>
+      Uri.parse('http://127.0.0.1:${_server.port}/v1/traces');
+
+  Iterable<String> get paths => exports.map((export) => export.path);
+
+  /// Every exported payload decoded as text. OTLP protobuf carries span
+  /// names, resource attributes and failure messages verbatim, so content
+  /// assertions are plain `contains` checks.
+  String get payloadText => utf8.decode(
+    exports.expand((export) => export.body).toList(),
+    allowMalformed: true,
+  );
+
+  Future<void> _handle(HttpRequest request) async {
+    final body = await request.fold<List<int>>(
+      <int>[],
+      (bytes, chunk) => bytes..addAll(chunk),
+    );
+    exports.add(_CapturedExport(request.uri.path, body));
+    request.response.statusCode = HttpStatus.ok;
+    request.response.headers.contentType = ContentType(
+      'application',
+      'x-protobuf',
+    );
+    await request.response.close();
+  }
+
+  Future<void> close() => _server.close(force: true);
+}
+
+class _CapturedExport {
+  _CapturedExport(this.path, this.body);
+
+  final String path;
+  final List<int> body;
 }
