@@ -185,12 +185,32 @@ void main() {
       expect(TraceObserver.instance, same(before));
     });
 
-    test('stop disposes the failure registry queue it composed', () async {
+    test('stop leaves an injected failure registry caller-owned', () async {
       final registry = FailureReporterRegistry();
+      addTearDown(registry.dispose);
       await registry.register(_CapturingReporter());
       final queue = registry.queue!;
       final module = ObservabilityModule(
         failureRegistry: registry,
+        traceObserver: _RecordingTraceObserver(),
+      );
+
+      await module.start(ZfaContext.root());
+      await module.stop();
+
+      expect(
+        queue.isDisposed,
+        isFalse,
+        reason: 'an injected registry belongs to its caller',
+      );
+    });
+
+    test('stop disposes the process-wide registry it composed', () async {
+      final registry = FailureReporterRegistry.instance;
+      await registry.reset();
+      await registry.register(_CapturingReporter());
+      final queue = registry.queue!;
+      final module = ObservabilityModule(
         traceObserver: _RecordingTraceObserver(),
       );
 

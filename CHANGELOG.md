@@ -17,7 +17,7 @@
     a failed save leaves the previous file intact; `load()` restores the
     failure `code` as the code, not folded into the message.
   - `zuraffa_core` floor moves to `^8.0.0-dev.40` (`8.0.0-dev.34` is
-    retracted), SDK to `^3.13.0`, and `analysis_options.yaml` includes
+    retracted), SDK to `^3.14.0`, and `analysis_options.yaml` includes
     `package:lints/recommended.yaml` with strict casts, inference and raw
     types.
   - Adds the committed `api.txt` public-surface golden, the
@@ -27,8 +27,12 @@
   - `OtlpTelemetryExporter` exports ended spans to an OTLP/HTTP collector as
     JSON spans (`/v1/traces`, with `spanId`/`parentSpanId`/`traceId` and a
     measured duration) plus one delta duration metric per operation
-    (`/v1/metrics`). `TelemetrySpan` now carries its OTLP identity
-    (`spanId`, `parentSpanId`, `traceId`) and exposes its start/end times.
+    (`/v1/metrics`). Requests are bounded by a configurable timeout, the
+    capped queue reports its `droppedCount`, and `flush()`/`dispose()` no
+    longer wedge or drop spans exported mid-teardown. `TelemetrySpan` now
+    carries its OTLP identity (`spanId`, `parentSpanId`, `traceId`) minted
+    from `Random.secure()` so it is unique across processes, and exposes its
+    start/end times.
 
 ## 8.0.0-dev.33 - 2026-12-13
 

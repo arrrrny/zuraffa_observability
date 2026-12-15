@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -31,6 +32,33 @@ final class _RecordingClient extends http.BaseClient {
   void close() {
     closed = true;
     super.close();
+  }
+}
+
+/// An HTTP client whose requests stay pending until [gate] completes.
+final class _GatedClient extends http.BaseClient {
+  final Completer<void> gate = Completer<void>();
+  final List<Uri> requests = <Uri>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests.add(request.url);
+    await gate.future;
+    return http.StreamedResponse(
+      Stream<List<int>>.value(utf8.encode('{}')),
+      200,
+    );
+  }
+}
+
+/// An HTTP client that accepts a request and never answers it.
+final class _HangingClient extends http.BaseClient {
+  int calls = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    calls++;
+    return Completer<http.StreamedResponse>().future;
   }
 }
 
@@ -145,9 +173,80 @@ void main() {
       bounded.export(TelemetrySpan(operation: 'second')..end());
 
       expect(bounded.pendingCount, 1);
+      expect(bounded.droppedCount, 1);
       await bounded.flush();
       final spans = _spans(client.requests.first.body);
       expect(spans.single['name'], 'second');
+    });
+
+    test('an empty flush does not wedge the next flush', () async {
+      // The pass completes synchronously here; storing its finished future
+      // made every later flush a no-op.
+      await exporter.flush();
+      exporter.export(TelemetrySpan(operation: 'late')..end());
+      await exporter.flush();
+
+      expect(client.requests, isNotEmpty);
+      expect(_firstSpan(client.requests.first.body)['name'], 'late');
+    });
+
+    test('an export during the final flush is refused, not lost', () async {
+      final gated = _GatedClient();
+      final gatedExporter = OtlpTelemetryExporter(
+        collectorBaseEndpoint: Uri.parse('http://collector:4318'),
+        serviceName: 'zik_zak',
+        httpClient: gated,
+      );
+      gatedExporter.export(TelemetrySpan(operation: 'first')..end());
+
+      final disposing = gatedExporter.dispose();
+      gatedExporter.export(TelemetrySpan(operation: 'second')..end());
+      expect(gatedExporter.pendingCount, 0);
+
+      gated.gate.complete();
+      await disposing;
+      expect(gated.requests.map((url) => url.path), <String>[
+        '/v1/traces',
+        '/v1/metrics',
+      ]);
+    });
+
+    test('a silent collector times out and keeps the batch', () async {
+      final hanging = _HangingClient();
+      final timed = OtlpTelemetryExporter(
+        collectorBaseEndpoint: Uri.parse('http://collector:4318'),
+        serviceName: 'zik_zak',
+        requestTimeout: const Duration(milliseconds: 20),
+        httpClient: hanging,
+      );
+      timed.export(TelemetrySpan(operation: 'slow')..end());
+
+      await timed.flush();
+
+      expect(hanging.calls, 2, reason: 'traces and metrics both timed out');
+      expect(timed.pendingCount, 1, reason: 'the batch is retried, not lost');
+    });
+
+    test('span identity is random, non-zero and shared by its tree', () {
+      final first = TelemetrySpan(operation: 'first');
+      final second = TelemetrySpan(operation: 'second');
+      final child = TelemetrySpan(operation: 'child', parent: first);
+      final hex = RegExp('^[0-9a-f]+\$');
+      final zero = matches(RegExp('^0+\$'));
+
+      expect(first.spanId, hasLength(16));
+      expect(first.spanId, matches(hex));
+      expect(first.spanId, isNot(zero));
+      expect(first.spanId, isNot(second.spanId));
+
+      expect(first.traceId, hasLength(32));
+      expect(first.traceId, matches(hex));
+      expect(first.traceId, isNot(zero));
+      expect(first.traceId, isNot(second.traceId));
+
+      expect(child.traceId, first.traceId);
+      expect(child.spanId, isNot(first.spanId));
+      expect(child.parentSpanId, first.spanId);
     });
 
     test('dispose leaves a caller-injected client open', () async {

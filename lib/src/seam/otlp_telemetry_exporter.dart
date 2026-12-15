@@ -42,8 +42,13 @@ final class OtlpTelemetryExporter implements TelemetrySpanExporter {
   final int maxBatchSize;
 
   /// Hard cap on the spans held while the collector is unreachable. Past it,
-  /// the OLDEST spans are dropped.
+  /// the OLDEST spans are dropped (counted by [droppedCount]).
   final int maxPendingSpans;
+
+  /// How long one OTLP request may take before it counts as a failed
+  /// delivery: the batch is kept for the next attempt instead of leaving
+  /// [flush] (and app shutdown) pending forever on a silent collector.
+  final Duration requestTimeout;
 
   final List<TelemetrySpan> _pending = [];
   final http.Client _httpClient;
@@ -51,6 +56,7 @@ final class OtlpTelemetryExporter implements TelemetrySpanExporter {
   late final Uri _tracesEndpoint;
   late final Uri _metricsEndpoint;
   Future<void>? _activeFlush;
+  int _droppedCount = 0;
   bool _isDisposed = false;
 
   OtlpTelemetryExporter({
@@ -60,6 +66,7 @@ final class OtlpTelemetryExporter implements TelemetrySpanExporter {
     this.instrumentationName = 'zuraffa_observability',
     this.maxBatchSize = 64,
     this.maxPendingSpans = 2048,
+    this.requestTimeout = const Duration(seconds: 10),
     http.Client? httpClient,
   }) : assert(maxBatchSize > 0, 'maxBatchSize must be positive'),
        assert(maxPendingSpans > 0, 'maxPendingSpans must be positive'),
@@ -71,6 +78,10 @@ final class OtlpTelemetryExporter implements TelemetrySpanExporter {
 
   /// Spans waiting for the next flush.
   int get pendingCount => _pending.length;
+
+  /// Total spans dropped because the pending queue exceeded
+  /// [maxPendingSpans].
+  int get droppedCount => _droppedCount;
 
   /// Whether [dispose] has been called.
   bool get isDisposed => _isDisposed;
@@ -102,45 +113,55 @@ final class OtlpTelemetryExporter implements TelemetrySpanExporter {
     if (_pending.length <= maxPendingSpans) return 0;
     final overflow = _pending.length - maxPendingSpans;
     _pending.removeRange(0, overflow);
+    _droppedCount += overflow;
     return overflow;
   }
 
   /// Ship the pending batch. A flush already running is joined, never
   /// duplicated.
-  Future<void> flush() => _activeFlush ??= _flushBody();
+  Future<void> flush() {
+    final active = _activeFlush;
+    if (active != null) return active;
+    // Assign BEFORE the pass can clear it: an empty queue completes
+    // synchronously, and the old `_activeFlush ??= _flushBody()` stored that
+    // completed future forever, wedging every later flush.
+    final pass = _flushBody();
+    _activeFlush = pass;
+    return pass.whenComplete(() {
+      if (identical(_activeFlush, pass)) _activeFlush = null;
+    });
+  }
 
   Future<void> _flushBody() async {
-    try {
-      if (_pending.isEmpty) return;
-      final batch = List<TelemetrySpan>.of(_pending);
-      _pending.clear();
+    if (_pending.isEmpty) return;
+    final batch = List<TelemetrySpan>.of(_pending);
+    _pending.clear();
 
-      var delivered = await _post(_tracesEndpoint, _buildSpansPayload(batch));
-      final metrics = _buildMetricsPayload(batch);
-      if (metrics != null) {
-        delivered = await _post(_metricsEndpoint, metrics) && delivered;
-      }
+    var delivered = await _post(_tracesEndpoint, _buildSpansPayload(batch));
+    final metrics = _buildMetricsPayload(batch);
+    if (metrics != null) {
+      delivered = await _post(_metricsEndpoint, metrics) && delivered;
+    }
 
-      if (!delivered) {
-        // Keep the evidence for the next attempt, bounded like the live queue.
-        _pending.insertAll(0, batch);
-        _enforceCap();
-      }
-    } finally {
-      _activeFlush = null;
+    if (!delivered) {
+      // Keep the evidence for the next attempt, bounded like the live queue.
+      _pending.insertAll(0, batch);
+      _enforceCap();
     }
   }
 
   Future<bool> _post(Uri endpoint, Map<String, Object?> payload) async {
     try {
-      final response = await _httpClient.post(
-        endpoint,
-        headers: <String, String>{
-          'Content-Type': 'application/json',
-          if (apiKey != null) 'Authorization': 'Bearer $apiKey',
-        },
-        body: jsonEncode(payload),
-      );
+      final response = await _httpClient
+          .post(
+            endpoint,
+            headers: <String, String>{
+              'Content-Type': 'application/json',
+              if (apiKey != null) 'Authorization': 'Bearer $apiKey',
+            },
+            body: jsonEncode(payload),
+          )
+          .timeout(requestTimeout);
       if (response.statusCode >= 200 && response.statusCode < 300) return true;
       _logger.warning(
         'OTLP export to $endpoint failed: '
@@ -153,10 +174,14 @@ final class OtlpTelemetryExporter implements TelemetrySpanExporter {
   }
 
   /// Flush the remainder and release the HTTP client when it is owned here.
+  ///
+  /// The disposed flag is set FIRST: a span exported while the final flush is
+  /// awaiting the collector is refused instead of queued and lost when the
+  /// client closes.
   Future<void> dispose() async {
     if (_isDisposed) return;
-    await flush();
     _isDisposed = true;
+    await flush();
     if (_ownsHttpClient) _httpClient.close();
   }
 

@@ -51,6 +51,11 @@ final class ObservabilityModule extends ZfaModule {
   static final _logger = Logger('ObservabilityModule');
 
   /// Creates the module from its injected ports.
+  ///
+  /// An injected [failureRegistry] stays caller-owned: [stop] disposes only
+  /// the process-wide [FailureReporterRegistry.instance] the module falls
+  /// back to, so an injected registry's queue is never cleared under another
+  /// consumer.
   ObservabilityModule({
     FailureReporterRegistry? failureRegistry,
     TraceObserver? traceObserver,
@@ -58,7 +63,8 @@ final class ObservabilityModule extends ZfaModule {
     SpanExportPort? spanPort,
     FailureReportingPort? failurePort,
     Set<String> dependencies = const <String>{},
-  }) : _failureRegistry = failureRegistry ?? FailureReporterRegistry.instance,
+  }) : _ownsFailureRegistry = failureRegistry == null,
+       _failureRegistry = failureRegistry ?? FailureReporterRegistry.instance,
        _traceObserver = traceObserver ?? const NoOpTraceObserver(),
        _logPort = logPort,
        _spanPort = spanPort,
@@ -69,6 +75,7 @@ final class ObservabilityModule extends ZfaModule {
            ),
        dependsOn = Set<String>.unmodifiable(dependencies);
 
+  final bool _ownsFailureRegistry;
   final FailureReporterRegistry _failureRegistry;
   final TraceObserver _traceObserver;
   final LogExportPort? _logPort;
@@ -195,7 +202,11 @@ final class ObservabilityModule extends ZfaModule {
 
     // dispose(), not flush(): the registry owns the queue's periodic flush
     // timer, and a flush leaves it running for the life of the process.
-    await _failureRegistry.dispose();
+    // Only the registry this module fell back to is the module's to dispose;
+    // an injected one belongs to its caller.
+    if (_ownsFailureRegistry) {
+      await _failureRegistry.dispose();
+    }
   }
 
   /// A stable root context for the module's own observer bookkeeping.

@@ -1,5 +1,5 @@
 environment:
-  sdk: ^3.13.0
+  sdk: ^3.14.0
 package:zuraffa_observability/zuraffa_observability.dart:
   classifyObservabilityFailure (function: AppFailure? Function(Object, StackTrace?))
   initializeOtelForCapture (function: Future<void> Function(SpanExporter, {String? endpoint, String? serviceName}))
@@ -393,14 +393,16 @@ package:zuraffa_observability/zuraffa_observability.dart:
     trace (method: Future<T> Function<T>(String, Future<T> Function(), {Attributes? attributes, SpanKind kind = SpanKind.internal}))
     traceSync (method: T Function<T>(String, T Function(), {Attributes? attributes, SpanKind kind = SpanKind.internal}))
   OtlpTelemetryExporter (class extends Object implements TelemetrySpanExporter, final):
-    new (constructor: OtlpTelemetryExporter Function({String? apiKey, required Uri collectorBaseEndpoint, Client? httpClient, String instrumentationName = 'zuraffa_observability', int maxBatchSize = 64, int maxPendingSpans = 2048, required String serviceName}))
+    new (constructor: OtlpTelemetryExporter Function({String? apiKey, required Uri collectorBaseEndpoint, Client? httpClient, String instrumentationName = 'zuraffa_observability', int maxBatchSize = 64, int maxPendingSpans = 2048, Duration requestTimeout = Duration(seconds: 10), required String serviceName}))
     apiKey (getter: String?)
     collectorBaseEndpoint (getter: Uri)
+    droppedCount (getter: int)
     instrumentationName (getter: String)
     isDisposed (getter: bool)
     maxBatchSize (getter: int)
     maxPendingSpans (getter: int)
     pendingCount (getter: int)
+    requestTimeout (getter: Duration)
     serviceName (getter: String)
     dispose (method: Future<void> Function())
     export (method: void Function(TelemetrySpan))
