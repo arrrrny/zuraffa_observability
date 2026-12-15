@@ -9,7 +9,7 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
-  dartastic_opentelemetry: 1.1.0-beta.17
+  dartastic_opentelemetry: ^1.1.0-beta.17
   http: ^1.6.0
   logging: ^1.3.0
   # dev.34 is RETRACTED on pub.dev; the floor tracks the published v8 line.
