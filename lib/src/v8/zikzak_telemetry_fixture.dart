@@ -212,7 +212,7 @@ class ZikZakTelemetryFixture {
           readCache: (_) async => expired,
           fetchFresh: (_) async =>
               const ZikZakPrice(sku: 'sku-1', amount: 24.99, currency: 'TRY'),
-          commitPatch: (_, __) async {},
+          commitPatch: (_, _) async {},
         );
       }),
     ]);

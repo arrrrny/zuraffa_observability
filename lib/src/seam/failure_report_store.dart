@@ -31,12 +31,18 @@ class FailureReportStore {
   FailureReportStore({required this.filePath});
 
   /// Save reports to disk, overwriting any existing file.
+  ///
+  /// The payload is written to a sidecar (`<filePath>.tmp`) and renamed into
+  /// place, so a crash mid-write leaves the previous file intact instead of a
+  /// truncated JSON document. Saves are serialized by the owning queue, so the
+  /// fixed sidecar name has a single writer.
   Future<void> save(List<FailureReport> reports) async {
     if (reports.isEmpty) {
       await clear();
       return;
     }
 
+    final temp = File('$filePath.tmp');
     try {
       final file = File(filePath);
       await file.parent.create(recursive: true);
@@ -51,8 +57,15 @@ class FailureReportStore {
             'attributes': report.attributes,
           },
       ];
-      await file.writeAsString(jsonEncode(encoded));
+      await temp.writeAsString(jsonEncode(encoded), flush: true);
+      await temp.rename(filePath);
     } catch (e, stackTrace) {
+      // A half-written sidecar is never the payload: drop it, keep the file.
+      try {
+        if (await temp.exists()) await temp.delete();
+      } catch (_) {
+        // Best-effort cleanup; the original failure is already logged.
+      }
       _logger.warning('Failed to persist failure reports', e, stackTrace);
     }
   }
@@ -71,9 +84,7 @@ class FailureReportStore {
         final code = entry['code'] as String?;
         reports.add(
           FailureReport(
-            failure: AppFailure.unexpected(
-              message: code == null ? message : '$message ($code)',
-            ),
+            failure: AppFailure.unexpected(message: message, code: code),
             timestamp:
                 DateTime.tryParse(entry['timestamp'] as String? ?? '') ??
                 DateTime.now(),

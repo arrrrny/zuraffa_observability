@@ -119,7 +119,7 @@ void main() {
         telemetry.retry<int>(
           operation: 'parser.decode',
           maxRetries: 3,
-          body: (_, __) async {
+          body: (_, _) async {
             calls++;
             throw const FormatException('bad');
           },
@@ -205,7 +205,7 @@ void main() {
           readCache: (_) async => stale,
           fetchFresh: (_) async =>
               const ZikZakPrice(sku: 'sku-1', amount: 24.99, currency: 'TRY'),
-          commitPatch: (_, __) async => committed++,
+          commitPatch: (_, _) async => committed++,
         );
 
         expect(result.amount, 24.99);

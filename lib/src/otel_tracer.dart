@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:logging/logging.dart';
+
 import 'seam/trace_observer.dart';
+
 import 'package:dartastic_opentelemetry/dartastic_opentelemetry.dart'
     show
         APISpan,
@@ -100,6 +102,7 @@ class OtelTracer implements TraceObserver {
   ///
   /// Used by [ArtifactPublisher] to stamp artifacts with the active trace ID
   /// so you can cross-reference from storage back to the trace.
+  @override
   String? get currentTraceId {
     try {
       final id = currentSpanContext?.traceId.toString();
@@ -115,6 +118,7 @@ class OtelTracer implements TraceObserver {
   ///
   /// Format: 16 lowercase hex characters (64-bit), e.g.
   /// `'00f067aa0ba902b7'`
+  @override
   String? get currentSpanId {
     try {
       final id = currentSpanContext?.spanId.toString();

@@ -1,3 +1,39 @@
+## 8.0.0-dev.40 - 2026-12-15
+
+- **8.0.0-dev.40** (issue
+  [#17](https://github.com/arrrrny/zuraffa_observability/issues/17)): the
+  teardown and persistence fixes, plus the strict gate.
+  - `ObservabilityModule.stop()` now disposes the failure registry instead of
+    only flushing it, so the queue's periodic flush timer does not outlive the
+    module, and the reaction observer is guarded so a stopped module exports
+    no span.
+  - `OtelLogExporter.dispose()` closes its HTTP client only when the exporter
+    created it; a caller-injected client stays owned by the caller.
+  - `FailureReportQueue.dispose()` marks the queue disposed first and awaits an
+    in-flight flush instead of restarting it beside the active pass; the final
+    pass makes one delivery attempt and keeps undelivered reports for
+    persistence.
+  - `FailureReportStore.save()` writes a sidecar and renames it into place, so
+    a failed save leaves the previous file intact; `load()` restores the
+    failure `code` as the code, not folded into the message.
+  - `zuraffa_core` floor moves to `^8.0.0-dev.40` (`8.0.0-dev.34` is
+    retracted), SDK to `^3.14.0`, and `analysis_options.yaml` includes
+    `package:lints/recommended.yaml` with strict casts, inference and raw
+    types.
+  - Adds the committed `api.txt` public-surface golden, the
+    `zuraffa_mutation_gate` scope, and a least-privilege, SHA-pinned CI
+    workflow running format, `--fatal-infos` analyze, tests, the API golden
+    check and the 100% mutation gate.
+  - `OtlpTelemetryExporter` exports ended spans to an OTLP/HTTP collector as
+    JSON spans (`/v1/traces`, with `spanId`/`parentSpanId`/`traceId` and a
+    measured duration) plus one delta duration metric per operation
+    (`/v1/metrics`). Requests are bounded by a configurable timeout, the
+    capped queue reports its `droppedCount`, and `flush()`/`dispose()` no
+    longer wedge or drop spans exported mid-teardown. `TelemetrySpan` now
+    carries its OTLP identity (`spanId`, `parentSpanId`, `traceId`) minted
+    from `Random.secure()` so it is unique across processes, and exposes its
+    start/end times.
+
 ## 8.0.0-dev.33 - 2026-12-13
 
 - **8.0.0-dev.33** (issue

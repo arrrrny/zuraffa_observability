@@ -5,15 +5,24 @@ on:
     branches: [master]
   pull_request:
 
+# Only the newest run per ref survives: a re-push cancels the superseded run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: the gate only reads the repository.
+permissions:
+  contents: read
+
 jobs:
   dart:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install Dart SDK
-        uses: dart-lang/setup-dart@v1
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: stable
 
@@ -24,7 +33,47 @@ jobs:
         run: dart format --set-exit-if-changed lib test
 
       - name: Analyze
-        run: dart analyze lib test
+        run: dart analyze --fatal-infos lib test
 
       - name: Test
         run: dart test -j 2
+
+  api:
+    name: api.txt golden is current
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Dart SDK
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+
+      - name: Resolve dependencies
+        run: dart pub get
+
+      # The public API is a contract: regenerate the golden in the same PR
+      # (`dart run api_summary --write`) when the surface changes.
+      - name: Public API summary matches the golden
+        run: dart run api_summary --check --allow-non-public-types
+
+  mutation:
+    name: 100% mutation gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Dart SDK
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+
+      - name: Resolve dependencies
+        run: dart pub get
+
+      # Sweeps mutation-scope.xml, then fails closed below 100% killed.
+      - name: Mutation sweep and grade
+        timeout-minutes: 120
+        run: dart run zuraffa_mutation_gate:zmutation_gate --run mutation-scope.xml

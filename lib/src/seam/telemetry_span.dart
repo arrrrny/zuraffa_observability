@@ -16,6 +16,8 @@
 /// handles and HTTP clients never live here or in a `ZfaContext`.
 library;
 
+import 'dart:math';
+
 class TelemetrySpan {
   TelemetrySpan({
     required this.operation,
@@ -26,6 +28,8 @@ class TelemetrySpan {
        _startTime = startTime ?? DateTime.now() {
     parent?.children.add(this);
   }
+
+  static final Random _random = Random.secure();
 
   /// The operation name this span measures.
   final String operation;
@@ -39,9 +43,45 @@ class TelemetrySpan {
   /// Mutable string attributes describing this span.
   final Map<String, String> attributes;
 
+  /// The span's OTLP identity: 16 lowercase hex characters (8 random bytes),
+  /// unique across processes and isolates, and stable for the span's
+  /// lifetime.
+  late final String spanId = _mintId(8);
+
+  /// The [parent]'s [spanId], or `null` for a root span.
+  String? get parentSpanId => parent?.spanId;
+
+  /// The OTLP trace id: 32 lowercase hex characters (16 random bytes) shared
+  /// by the causal tree. Minted once at the root span and inherited by every
+  /// child, so a trace never collides with another process's trace.
+  late final String traceId = parent?.traceId ?? _mintId(16);
+
+  static String _mintId(int byteCount) {
+    // OTLP rejects an all-zero id, so re-mint in that (astronomically rare)
+    // case instead of exporting an invalid one.
+    while (true) {
+      final bytes = List<int>.generate(
+        byteCount,
+        (_) => _random.nextInt(256),
+        growable: false,
+      );
+      if (bytes.any((byte) => byte != 0)) {
+        return bytes
+            .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+            .join();
+      }
+    }
+  }
+
   final DateTime _startTime;
   DateTime? _endTime;
   bool _ended = false;
+
+  /// When the span was opened.
+  DateTime get startTime => _startTime;
+
+  /// When the span ended, or `null` while it is still open.
+  DateTime? get endTime => _endTime;
 
   /// Whether [end] has been called.
   bool get isEnded => _ended;

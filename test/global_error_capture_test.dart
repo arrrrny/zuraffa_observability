@@ -35,7 +35,10 @@ class _CapturingClient extends http.BaseClient {
     return http.StreamedResponse(
       Stream.value(
         utf8.encode(
-          jsonEncode({'partialSuccess': {}, 'rejectedLogRecords': 0}),
+          jsonEncode({
+            'partialSuccess': <String, Object>{},
+            'rejectedLogRecords': 0,
+          }),
         ),
       ),
       202,

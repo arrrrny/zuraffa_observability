@@ -1,3 +1,16 @@
+include: package:lints/recommended.yaml
+
 analyzer:
   language:
     strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  exclude:
+    - build/**
+    - mutation-out/**
+
+linter:
+  rules:
+    # A named parameter cannot start with `_`, so a private field fed by a
+    # public named parameter can never use an initializing formal.
+    prefer_initializing_formals: false

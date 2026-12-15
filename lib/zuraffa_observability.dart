@@ -2,7 +2,7 @@
 ///
 /// Spec 1653-trim-heavy-deps (issue #1661): the otel-backed tracer, failure
 /// reporter, telemetry hook, and simulation span capture moved out of the
-/// core package. v8 (`zuraffa_core` 8.0.0-dev.34) keeps no telemetry seam, so
+/// core package. v8 (`zuraffa_core` 8.0.0-dev.40) keeps no telemetry seam, so
 /// this package owns it: `ObservabilityModule` composes the capability as a
 /// `ZfaModule` from constructor-injected ports.
 ///
@@ -48,6 +48,7 @@ export 'src/seam/failure_report_store.dart';
 export 'src/seam/failure_reporter_registry.dart';
 export 'src/seam/log_level.dart';
 export 'src/seam/otel_log_exporter.dart';
+export 'src/seam/otlp_telemetry_exporter.dart';
 export 'src/seam/retry_policy.dart';
 export 'src/seam/span_snapshot.dart';
 export 'src/seam/telemetry_span.dart';

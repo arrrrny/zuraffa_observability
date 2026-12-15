@@ -15,7 +15,7 @@ import 'observability_ports.dart';
 /// [ObservabilityModule.configure]: it answers only for the errors it owns
 /// (transport, timeout, parsing) and `null` for the rest, so the kernel's
 /// default classification still applies to everything else. It never throws.
-AppFailure? classifyObservabilityFailure(Object error, StackTrace stackTrace) {
+AppFailure? classifyObservabilityFailure(Object error, StackTrace? stackTrace) {
   if (error is AppFailure) return error;
   return switch (error) {
     TimeoutException() => AppFailure.timeout(message: '$error'),
@@ -51,6 +51,11 @@ final class ObservabilityModule extends ZfaModule {
   static final _logger = Logger('ObservabilityModule');
 
   /// Creates the module from its injected ports.
+  ///
+  /// An injected [failureRegistry] stays caller-owned: [stop] disposes only
+  /// the process-wide [FailureReporterRegistry.instance] the module falls
+  /// back to, so an injected registry's queue is never cleared under another
+  /// consumer.
   ObservabilityModule({
     FailureReporterRegistry? failureRegistry,
     TraceObserver? traceObserver,
@@ -58,7 +63,8 @@ final class ObservabilityModule extends ZfaModule {
     SpanExportPort? spanPort,
     FailureReportingPort? failurePort,
     Set<String> dependencies = const <String>{},
-  }) : _failureRegistry = failureRegistry ?? FailureReporterRegistry.instance,
+  }) : _ownsFailureRegistry = failureRegistry == null,
+       _failureRegistry = failureRegistry ?? FailureReporterRegistry.instance,
        _traceObserver = traceObserver ?? const NoOpTraceObserver(),
        _logPort = logPort,
        _spanPort = spanPort,
@@ -69,6 +75,7 @@ final class ObservabilityModule extends ZfaModule {
            ),
        dependsOn = Set<String>.unmodifiable(dependencies);
 
+  final bool _ownsFailureRegistry;
   final FailureReporterRegistry _failureRegistry;
   final TraceObserver _traceObserver;
   final LogExportPort? _logPort;
@@ -95,6 +102,11 @@ final class ObservabilityModule extends ZfaModule {
 
   bool _started = false;
 
+  /// Whether [stop] ran. The reaction bus keeps a registered reaction forever
+  /// (it has no removal API), so teardown is a guard in the observer: a
+  /// stopped module records and exports nothing.
+  bool _stopped = false;
+
   /// The observer [start] replaced, restored by [stop].
   TraceObserver? _previousObserver;
 
@@ -114,6 +126,7 @@ final class ObservabilityModule extends ZfaModule {
   /// chain.
   void _observeReactions(ZfaReactionBus bus) {
     bus.onSuccess<Object, Object>((intent, output) {
+      if (_stopped) return null;
       final span = TelemetrySpan(
         operation: 'reaction.${intent.runtimeType}',
         attributes: <String, String>{
@@ -156,6 +169,7 @@ final class ObservabilityModule extends ZfaModule {
       _previousObserver = TraceObserver.instance;
       TraceObserver.instance = _traceObserver;
       _started = true;
+      _stopped = false;
       return const Ok<void, AppFailure>(null);
     } on Object catch (error, stackTrace) {
       return Result.err(AppFailure.from(error, stackTrace));
@@ -168,6 +182,7 @@ final class ObservabilityModule extends ZfaModule {
   Future<void> stop() async {
     if (!_started) return;
     _started = false;
+    _stopped = true;
 
     // Teardown never throws: a failing stop is logged here, and the reverse
     // driver must be able to stop every module.
@@ -185,7 +200,13 @@ final class ObservabilityModule extends ZfaModule {
       _previousObserver = null;
     }
 
-    await _failureRegistry.flush();
+    // dispose(), not flush(): the registry owns the queue's periodic flush
+    // timer, and a flush leaves it running for the life of the process.
+    // Only the registry this module fell back to is the module's to dispose;
+    // an injected one belongs to its caller.
+    if (_ownsFailureRegistry) {
+      await _failureRegistry.dispose();
+    }
   }
 
   /// A stable root context for the module's own observer bookkeeping.

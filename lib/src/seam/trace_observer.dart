@@ -6,7 +6,7 @@
 /// observability companion replaces [instance] with its vendor-backed
 /// observer at startup.
 ///
-/// v8 (`zuraffa_core` 8.0.0-dev.34) no longer ships this seam: the
+/// v8 (`zuraffa_core` 8.0.0-dev.40) no longer ships this seam: the
 /// observability package owns it now, and `ObservabilityModule` injects the
 /// observer it is constructed with. [instance] stays as the ambient default so
 /// v7-shaped consumers keep working without a service locator.
