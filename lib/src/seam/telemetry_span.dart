@@ -27,6 +27,8 @@ class TelemetrySpan {
     parent?.children.add(this);
   }
 
+  static int _nextSpanId = 0;
+
   /// The operation name this span measures.
   final String operation;
 
@@ -39,9 +41,37 @@ class TelemetrySpan {
   /// Mutable string attributes describing this span.
   final Map<String, String> attributes;
 
+  /// The span's OTLP identity: 16 lowercase hex characters, unique per span
+  /// within the process and stable for the span's lifetime.
+  late final String spanId = _mintSpanId();
+
+  /// The [parent]'s [spanId], or `null` for a root span.
+  String? get parentSpanId => parent?.spanId;
+
+  /// The OTLP trace id: 32 lowercase hex characters shared by the causal
+  /// tree. Derived from the root span so every child agrees with its root.
+  String get traceId {
+    var root = this;
+    while (root.parent != null) {
+      root = root.parent!;
+    }
+    return '${root.spanId}${root.spanId}';
+  }
+
+  static String _mintSpanId() {
+    _nextSpanId++;
+    return _nextSpanId.toRadixString(16).padLeft(16, '0');
+  }
+
   final DateTime _startTime;
   DateTime? _endTime;
   bool _ended = false;
+
+  /// When the span was opened.
+  DateTime get startTime => _startTime;
+
+  /// When the span ended, or `null` while it is still open.
+  DateTime? get endTime => _endTime;
 
   /// Whether [end] has been called.
   bool get isEnded => _ended;

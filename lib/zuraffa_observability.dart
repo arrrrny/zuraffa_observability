@@ -48,6 +48,7 @@ export 'src/seam/failure_report_store.dart';
 export 'src/seam/failure_reporter_registry.dart';
 export 'src/seam/log_level.dart';
 export 'src/seam/otel_log_exporter.dart';
+export 'src/seam/otlp_telemetry_exporter.dart';
 export 'src/seam/retry_policy.dart';
 export 'src/seam/span_snapshot.dart';
 export 'src/seam/telemetry_span.dart';

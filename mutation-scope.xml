@@ -23,8 +23,10 @@
     <file>lib/src/seam/failure_report_queue.dart</file>
     <file>lib/src/seam/failure_report_store.dart</file>
     <file>lib/src/seam/otel_log_exporter.dart</file>
+    <file>lib/src/seam/otlp_telemetry_exporter.dart</file>
+    <file>lib/src/seam/telemetry_span.dart</file>
   </files>
   <commands>
-    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 2 test/observability_module_test.dart test/failure_reporting_test.dart test/otel_log_exporter_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 2 test/observability_module_test.dart test/failure_reporting_test.dart test/otel_log_exporter_test.dart test/otlp_telemetry_exporter_test.dart</command>
   </commands>
 </mutations>

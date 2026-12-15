@@ -51,6 +51,8 @@ expensive than it needed to be.
   parser, cache, artifact, UI-patch), with strict redaction and a stable
   failure taxonomy
 - `InMemoryTelemetrySpanExporter` — in-memory mock exporter for tests
+- `OtlpTelemetryExporter` — OTLP/HTTP JSON export of spans (`/v1/traces`)
+  and per-operation duration metrics (`/v1/metrics`)
 - `ZikZakTelemetryFixture` — a real ZikZak-shaped telemetry fixture
 
 ## Install

@@ -392,6 +392,19 @@ package:zuraffa_observability/zuraffa_observability.dart:
     startSpan (method: APISpan Function(String, {Attributes? attributes, SpanKind kind = SpanKind.internal, Context? parentContext}))
     trace (method: Future<T> Function<T>(String, Future<T> Function(), {Attributes? attributes, SpanKind kind = SpanKind.internal}))
     traceSync (method: T Function<T>(String, T Function(), {Attributes? attributes, SpanKind kind = SpanKind.internal}))
+  OtlpTelemetryExporter (class extends Object implements TelemetrySpanExporter, final):
+    new (constructor: OtlpTelemetryExporter Function({String? apiKey, required Uri collectorBaseEndpoint, Client? httpClient, String instrumentationName = 'zuraffa_observability', int maxBatchSize = 64, int maxPendingSpans = 2048, required String serviceName}))
+    apiKey (getter: String?)
+    collectorBaseEndpoint (getter: Uri)
+    instrumentationName (getter: String)
+    isDisposed (getter: bool)
+    maxBatchSize (getter: int)
+    maxPendingSpans (getter: int)
+    pendingCount (getter: int)
+    serviceName (getter: String)
+    dispose (method: Future<void> Function())
+    export (method: void Function(TelemetrySpan))
+    flush (method: Future<void> Function())
   PageType (enum):
     cart (enum constant: PageType)
     checkout (enum constant: PageType)
@@ -542,9 +555,14 @@ package:zuraffa_observability/zuraffa_observability.dart:
     attributes (getter: Map<String, String>)
     children (getter: List<TelemetrySpan>)
     duration (getter: Duration?)
+    endTime (getter: DateTime?)
     isEnded (getter: bool)
     operation (getter: String)
     parent (getter: TelemetrySpan?)
+    parentSpanId (getter: String?)
+    spanId (getter: String)
+    startTime (getter: DateTime)
+    traceId (getter: String)
     end (method: void Function())
     setAttribute (method: void Function(String, String))
     toString (method: String Function())
@@ -670,43 +688,43 @@ dart:core:
   int (referenced)
 dart:typed_data:
   Uint8List (referenced)
-package:dartastic_opentelemetry/src/logs/bridge/dart_log_bridge.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/logs/bridge/dart_log_bridge.dart (^1.1.0-beta.17):
   DartLogBridge (referenced)
-package:dartastic_opentelemetry/src/logs/export/log_record_exporter.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/logs/export/log_record_exporter.dart (^1.1.0-beta.17):
   LogRecordExporter (referenced)
-package:dartastic_opentelemetry/src/logs/log_record_processor.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/logs/log_record_processor.dart (^1.1.0-beta.17):
   LogRecordProcessor (referenced)
-package:dartastic_opentelemetry/src/logs/logger.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/logs/logger.dart (^1.1.0-beta.17):
   OTelLogger (referenced)
-package:dartastic_opentelemetry/src/logs/logger_provider.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/logs/logger_provider.dart (^1.1.0-beta.17):
   LoggerProvider (referenced)
-package:dartastic_opentelemetry/src/metrics/exemplar_filter.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/metrics/exemplar_filter.dart (^1.1.0-beta.17):
   ExemplarFilter (referenced)
-package:dartastic_opentelemetry/src/metrics/meter.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/metrics/meter.dart (^1.1.0-beta.17):
   Meter (referenced)
-package:dartastic_opentelemetry/src/metrics/meter_provider.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/metrics/meter_provider.dart (^1.1.0-beta.17):
   MeterProvider (referenced)
-package:dartastic_opentelemetry/src/metrics/metric_exporter.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/metrics/metric_exporter.dart (^1.1.0-beta.17):
   MetricExporter (referenced)
-package:dartastic_opentelemetry/src/metrics/metric_reader.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/metrics/metric_reader.dart (^1.1.0-beta.17):
   MetricReader (referenced)
-package:dartastic_opentelemetry/src/otel.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/otel.dart (^1.1.0-beta.17):
   OTel (see above)
-package:dartastic_opentelemetry/src/resource/resource.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/resource/resource.dart (^1.1.0-beta.17):
   Resource (referenced)
-package:dartastic_opentelemetry/src/trace/export/span_exporter.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/trace/export/span_exporter.dart (^1.1.0-beta.17):
   SpanExporter (referenced)
-package:dartastic_opentelemetry/src/trace/sampling/sampler.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/trace/sampling/sampler.dart (^1.1.0-beta.17):
   Sampler (referenced)
-package:dartastic_opentelemetry/src/trace/span.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/trace/span.dart (^1.1.0-beta.17):
   Span (referenced)
-package:dartastic_opentelemetry/src/trace/span_exception_options.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/trace/span_exception_options.dart (^1.1.0-beta.17):
   SpanExceptionOptions (referenced)
-package:dartastic_opentelemetry/src/trace/span_processor.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/trace/span_processor.dart (^1.1.0-beta.17):
   SpanProcessor (referenced)
-package:dartastic_opentelemetry/src/trace/tracer.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/trace/tracer.dart (^1.1.0-beta.17):
   Tracer (referenced)
-package:dartastic_opentelemetry/src/trace/tracer_provider.dart (1.1.0-beta.17):
+package:dartastic_opentelemetry/src/trace/tracer_provider.dart (^1.1.0-beta.17):
   TracerProvider (referenced)
 package:dartastic_opentelemetry_api/src/api/baggage/baggage.dart:
   Baggage (referenced)

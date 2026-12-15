@@ -24,6 +24,11 @@
     `zuraffa_mutation_gate` scope, and a least-privilege, SHA-pinned CI
     workflow running format, `--fatal-infos` analyze, tests, the API golden
     check and the 100% mutation gate.
+  - `OtlpTelemetryExporter` exports ended spans to an OTLP/HTTP collector as
+    JSON spans (`/v1/traces`, with `spanId`/`parentSpanId`/`traceId` and a
+    measured duration) plus one delta duration metric per operation
+    (`/v1/metrics`). `TelemetrySpan` now carries its OTLP identity
+    (`spanId`, `parentSpanId`, `traceId`) and exposes its start/end times.
 
 ## 8.0.0-dev.33 - 2026-12-13
 
