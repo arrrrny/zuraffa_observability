@@ -55,6 +55,10 @@ class FailureReportQueue {
   bool _isFlushing = false;
   bool _isInitialized = false;
 
+  /// The delivery pass currently running, awaited by [dispose] so a final
+  /// save never races a pass that still owns the queue.
+  Future<void>? _activeFlush;
+
   /// Number of reports currently queued.
   int get length => _queue.length;
 
@@ -129,10 +133,30 @@ class FailureReportQueue {
   /// retried according to [retryPolicy]; a batch whose reporter gives up is
   /// dropped, and an aborted flush (queue shutting down) leaves the batch
   /// queued for persistence.
-  Future<void> flush() async {
-    if (_isDisposed || _isFlushing || _queue.isEmpty) return;
+  Future<void> flush() {
+    if (_isDisposed || _isFlushing || _queue.isEmpty) {
+      return Future<void>.value();
+    }
+    return _beginFlush();
+  }
 
+  /// Starts one delivery pass and tracks it until it settles.
+  Future<void> _beginFlush({bool retry = true, bool keepOnFailure = false}) {
     _isFlushing = true;
+    final pass = _drain(retry: retry, keepOnFailure: keepOnFailure);
+    _activeFlush = pass;
+    return pass.whenComplete(() {
+      // Only the newest pass may clear the shared state: a shutdown pass can
+      // start right after an earlier one settles, and their completion
+      // callbacks must not clobber each other.
+      if (identical(_activeFlush, pass)) {
+        _isFlushing = false;
+        _activeFlush = null;
+      }
+    });
+  }
+
+  Future<void> _drain({bool retry = true, bool keepOnFailure = false}) async {
     var hadFailures = false;
 
     try {
@@ -152,7 +176,7 @@ class FailureReportQueue {
               .toList();
           if (filteredBatch.isEmpty) continue;
 
-          switch (await _sendWithRetry(reporter, filteredBatch)) {
+          switch (await _sendWithRetry(reporter, filteredBatch, retry: retry)) {
             case _SendOutcome.delivered:
               break;
             case _SendOutcome.gaveUp:
@@ -171,7 +195,12 @@ class FailureReportQueue {
 
         // Drop the batch even when a reporter gave up: its retry policy
         // said stop, so retrying it forever would only block the head of
-        // line (the give-up log already says the reports are dropped).
+        // line (the give-up log already says the reports are dropped). A
+        // shutdown pass keeps it instead, so dispose() can persist it.
+        if (!allSucceeded && keepOnFailure) {
+          hadFailures = true;
+          break;
+        }
         _queue.removeRange(0, batchSize);
         if (!allSucceeded) {
           hadFailures = true;
@@ -191,16 +220,18 @@ class FailureReportQueue {
       if (store != null && _queue.isNotEmpty) {
         await store!.save(_queue);
       }
-    } finally {
-      _isFlushing = false;
     }
   }
 
   /// Send a batch to a reporter, retrying per [retryPolicy].
+  ///
+  /// With `retry: false` (a shutdown flush) only one attempt is made: a queue
+  /// that is closing has no time budget for a retry schedule.
   Future<_SendOutcome> _sendWithRetry(
     FailureReporter reporter,
-    List<FailureReport> batch,
-  ) async {
+    List<FailureReport> batch, {
+    bool retry = true,
+  }) async {
     var attemptNumber = 0;
     var lastDelay = Duration.zero;
 
@@ -215,6 +246,8 @@ class FailureReportQueue {
           e,
           stackTrace,
         );
+
+        if (!retry) return _SendOutcome.gaveUp;
 
         final delay = retryPolicy.nextDelay(attemptNumber, lastDelay);
         if (delay == null) {
@@ -248,23 +281,33 @@ class FailureReportQueue {
 
   /// Flush remaining reports and stop the timer.
   ///
-  /// After dispose, no more reports are accepted.
+  /// After dispose, no more reports are accepted. The disposed flag is set
+  /// FIRST: a pass already in flight is awaited (never restarted beside it),
+  /// and only then is one last no-retry delivery attempted.
   Future<void> dispose() async {
     if (_isDisposed) return;
+    _isDisposed = true;
 
     _flushTimer?.cancel();
     _flushTimer = null;
 
-    // Final flush attempt before marking disposed.
-    _isFlushing = false;
-    await flush();
+    // Wait out a delivery that was already running. Starting a second one
+    // beside it (the old `_isFlushing = false; await flush()`) delivered the
+    // same batch twice and let both passes write the store.
+    final active = _activeFlush;
+    if (active != null) {
+      await active;
+    }
+
+    if (_queue.isNotEmpty) {
+      await _beginFlush(retry: false, keepOnFailure: true);
+    }
 
     if (store != null && _queue.isNotEmpty) {
       await store!.save(_queue);
       _logger.info('Persisted ${_queue.length} unflushed reports to disk');
     }
 
-    _isDisposed = true;
     _queue.clear();
     _logger.info('FailureReportQueue disposed');
   }

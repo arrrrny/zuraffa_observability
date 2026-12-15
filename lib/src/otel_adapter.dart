@@ -1,4 +1,5 @@
 import 'package:dartastic_opentelemetry/dartastic_opentelemetry.dart' as otel;
+
 import 'seam/span_snapshot.dart';
 
 /// Certified OpenTelemetry simulation: a capture-and-assert exporter.
@@ -15,12 +16,15 @@ final class OtelAdapter implements otel.SpanExporter, SimulationSpanCapture {
   bool _shutdown = false;
 
   /// All captured span records, in export order.
+  @override
   List<SpanSnapshot> get captured => List.unmodifiable(_captured);
 
   /// Names of every captured span, in export order.
+  @override
   List<String> get spanNames => List.unmodifiable(_captured.map((r) => r.name));
 
   /// The first captured record named [name], or `null`.
+  @override
   SpanSnapshot? byName(String name) {
     for (final record in _captured) {
       if (record.name == name) return record;
@@ -32,9 +36,11 @@ final class OtelAdapter implements otel.SpanExporter, SimulationSpanCapture {
   bool hasSpan(String name) => byName(name) != null;
 
   /// Whether [shutdown] was called.
+  @override
   bool get isShutdown => _shutdown;
 
   /// Forget everything captured so far (between scenarios).
+  @override
   void reset() => _captured.clear();
 
   @override

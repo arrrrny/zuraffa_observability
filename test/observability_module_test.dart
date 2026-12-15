@@ -184,6 +184,50 @@ void main() {
       await module.stop();
       expect(TraceObserver.instance, same(before));
     });
+
+    test('stop disposes the failure registry queue it composed', () async {
+      final registry = FailureReporterRegistry();
+      await registry.register(_CapturingReporter());
+      final queue = registry.queue!;
+      final module = ObservabilityModule(
+        failureRegistry: registry,
+        traceObserver: _RecordingTraceObserver(),
+      );
+
+      await module.start(ZfaContext.root());
+      await module.stop();
+
+      expect(
+        queue.isDisposed,
+        isTrue,
+        reason: 'the periodic flush timer must not outlive stop()',
+      );
+    });
+
+    test('the reaction observer exports nothing after stop', () async {
+      final spanPort = _RecordingSpanPort();
+      final module = ObservabilityModule(
+        failureRegistry: FailureReporterRegistry(),
+        spanPort: spanPort,
+      );
+      final builder = ZfaBootstrapBuilder();
+      module.configure(builder);
+      final bus = ZfaReactionBus();
+      builder.reactionRegistrars.single(bus);
+
+      await module.start(ZfaContext.root());
+      await module.stop();
+
+      final run = await bus.run(
+        41,
+        ZfaContext.root(),
+        handler: (intent, context) async => const Ok<Object?, AppFailure>(42),
+      );
+      expect(run.isOk, isTrue);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(spanPort.spans, isEmpty);
+    });
   });
 
   group('classifyObservabilityFailure', () {

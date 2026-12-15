@@ -64,6 +64,10 @@ class OtelLogExporter {
   late final Uri _logsEndpoint;
   late final http.Client _httpClient;
 
+  /// Whether [_httpClient] was created here (and must be closed here) rather
+  /// than injected by the caller (who keeps ownership of it).
+  late final bool _ownsHttpClient;
+
   OtelLogExporter({
     required this.collectorBaseEndpoint,
     required this.serviceName,
@@ -92,6 +96,7 @@ class OtelLogExporter {
       );
     }
 
+    _ownsHttpClient = httpClient == null;
     _httpClient = httpClient ?? http.Client();
   }
 
@@ -134,7 +139,7 @@ class OtelLogExporter {
     await _logSubscription?.cancel();
 
     await flush(); // Final flush
-    _httpClient.close();
+    if (_ownsHttpClient) _httpClient.close();
   }
 
   void _enqueue(LogRecord record) {

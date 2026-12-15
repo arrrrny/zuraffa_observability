@@ -16,9 +16,8 @@ void main() {
         ScraperFailureKind.timeout,
       );
       expect(
-        ScraperFailure.fromAppFailure(
-          AppFailure.interrupted(message: 'x'),
-        ).kind,
+        ScraperFailure.fromAppFailure(AppFailure.interrupted(message: 'x'))
+            .kind,
         ScraperFailureKind.retry,
       );
       expect(
@@ -30,9 +29,8 @@ void main() {
         ScraperFailureKind.notFound,
       );
       expect(
-        ScraperFailure.fromAppFailure(
-          AppFailure.policyDenied(message: 'x'),
-        ).kind,
+        ScraperFailure.fromAppFailure(AppFailure.policyDenied(message: 'x'))
+            .kind,
         ScraperFailureKind.policy,
       );
       expect(
@@ -67,9 +65,8 @@ void main() {
         ScraperFailureKind.parser,
       );
       expect(
-        ScraperFailure.fromObject(
-          const SocketException('Connection refused'),
-        ).kind,
+        ScraperFailure.fromObject(const SocketException('Connection refused'))
+            .kind,
         ScraperFailureKind.offline,
       );
       expect(
