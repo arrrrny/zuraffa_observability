@@ -2,6 +2,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../seam/failure_report.dart';
 import '../seam/failure_reporter_registry.dart';
+import '../seam/incident_bundle_exporter.dart';
 import '../seam/otel_log_exporter.dart';
 import '../seam/telemetry_span.dart';
 import '../v8/span_recorder.dart';
@@ -52,6 +53,22 @@ abstract interface class LogExportPort implements ObservabilityPort {
 
   /// Flushes and closes the pipeline.
   Future<Result<void, AppFailure>> stopLogExport({required ZfaContext context});
+}
+
+/// Uploads an exported incident bundle.
+///
+/// The bundle is the crash artifact of a `ZfaFlightRecorder`
+/// (`zuraffa_core#351`): a port keeps delivery injectable, so an app can ship
+/// it to a collector, an issue attachment, or its own backend.
+abstract interface class IncidentBundleUploadPort implements ObservabilityPort {
+  /// Uploads [bundle].
+  ///
+  /// An [Err] means the destination rejected it or could not be reached;
+  /// the bundle itself is already frozen and safe to retry.
+  Future<Result<void, AppFailure>> uploadIncidentBundle(
+    ZfaIncidentBundle bundle, {
+    required ZfaContext context,
+  });
 }
 
 /// [FailureReportingPort] over the package's [FailureReporterRegistry].
@@ -148,6 +165,39 @@ final class OtelLogExportPort implements LogExportPort {
   }) async {
     try {
       await exporter.dispose();
+      return const Ok<void, AppFailure>(null);
+    } on Object catch (error, stackTrace) {
+      return Result.err(AppFailure.from(error, stackTrace));
+    }
+  }
+}
+
+/// [IncidentBundleUploadPort] over an [IncidentBundleExporter].
+final class ExporterIncidentBundleUploadPort
+    implements IncidentBundleUploadPort {
+  const ExporterIncidentBundleUploadPort(this.exporter);
+
+  /// The sink the bundle is handed to.
+  final IncidentBundleExporter exporter;
+
+  @override
+  String get id => 'otlp-incident-bundle-exporter';
+
+  @override
+  Future<Result<void, AppFailure>> uploadIncidentBundle(
+    ZfaIncidentBundle bundle, {
+    required ZfaContext context,
+  }) async {
+    try {
+      final accepted = await exporter.upload(bundle);
+      if (!accepted) {
+        return Result.err(
+          AppFailure.network(
+            message: 'The incident bundle was not accepted by its destination',
+            code: 'observability.incident_upload_rejected',
+          ),
+        );
+      }
       return const Ok<void, AppFailure>(null);
     } on Object catch (error, stackTrace) {
       return Result.err(AppFailure.from(error, stackTrace));
