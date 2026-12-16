@@ -337,6 +337,15 @@ void main() {
       );
     });
 
+    test('answers false for a 1xx status', () async {
+      client.status = 101;
+
+      expect(
+        await exporter.upload(_recorder().export(appVersion: '1')),
+        isFalse,
+      );
+    });
+
     test('logs a warning when the collector rejects the bundle', () async {
       final records = _captureLogs();
       client.status = 500;
