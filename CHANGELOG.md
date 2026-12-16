@@ -1,3 +1,16 @@
+## 8.0.0-dev.41 - 2026-12-16
+
+- **8.0.0-dev.41**: first published release carrying the issue
+  [#17](https://github.com/arrrrny/zuraffa_observability/issues/17)
+  teardown/persistence fixes described in the 8.0.0-dev.40 entry below
+  (8.0.0-dev.40 itself was never published), plus the crash-bundle upload.
+  - `ZfaFlightRecorder` crash bundles can now be uploaded: the facade wires an
+    `OtlpIncidentBundleExporter` behind the new `FlightRecorderUploader` seam
+    through `ObservabilityPorts`, exporting the incident bundle over
+    OTLP/HTTP (issue
+    [#19](https://github.com/arrrrny/zuraffa_observability/issues/19)).
+  - `zuraffa_core` floor stays `^8.0.0-dev.41`.
+
 ## 8.0.0-dev.40 - 2026-12-15
 
 - **8.0.0-dev.40** (issue
