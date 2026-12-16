@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 
 import '../v8/span_recorder.dart';
+import 'otlp_endpoint.dart';
 import 'telemetry_span.dart';
 
 /// Exports ended [TelemetrySpan]s to an OpenTelemetry collector over
@@ -72,8 +73,8 @@ final class OtlpTelemetryExporter implements TelemetrySpanExporter {
        assert(maxPendingSpans > 0, 'maxPendingSpans must be positive'),
        _ownsHttpClient = httpClient == null,
        _httpClient = httpClient ?? http.Client() {
-    _tracesEndpoint = _endpointFor('/v1/traces');
-    _metricsEndpoint = _endpointFor('/v1/metrics');
+    _tracesEndpoint = otlpEndpointFor(collectorBaseEndpoint, '/v1/traces');
+    _metricsEndpoint = otlpEndpointFor(collectorBaseEndpoint, '/v1/metrics');
   }
 
   /// Spans waiting for the next flush.
@@ -85,19 +86,6 @@ final class OtlpTelemetryExporter implements TelemetrySpanExporter {
 
   /// Whether [dispose] has been called.
   bool get isDisposed => _isDisposed;
-
-  Uri _endpointFor(String signal) {
-    final path = collectorBaseEndpoint.path;
-    final signalIndex = path.indexOf('/v1/');
-    if (signalIndex >= 0) {
-      return collectorBaseEndpoint.replace(
-        path: '${path.substring(0, signalIndex)}$signal',
-      );
-    }
-    return collectorBaseEndpoint.replace(
-      path: path.endsWith('/') ? '$path${signal.substring(1)}' : '$path$signal',
-    );
-  }
 
   @override
   void export(TelemetrySpan span) {

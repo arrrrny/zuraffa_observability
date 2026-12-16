@@ -41,12 +41,19 @@ final class FlightRecorderUploader {
   Future<Result<void, AppFailure>> uploadIncident({
     AppFailure? failure,
     required ZfaContext context,
-  }) {
-    final bundle = recorder.export(
-      appVersion: appVersion,
-      bootId: bootId,
-      failure: failure,
-    );
+  }) async {
+    final ZfaIncidentBundle bundle;
+    try {
+      bundle = recorder.export(
+        appVersion: appVersion,
+        bootId: bootId,
+        failure: failure,
+      );
+    } on Object catch (error, stackTrace) {
+      // The recorder's persistence seam is I/O and can throw: keep the typed
+      // contract so a crash handler never sees a raw error from here.
+      return Result.err(AppFailure.from(error, stackTrace));
+    }
     return port.uploadIncidentBundle(bundle, context: context);
   }
 }

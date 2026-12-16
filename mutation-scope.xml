@@ -24,6 +24,7 @@
     <file>lib/src/seam/failure_report_store.dart</file>
     <file>lib/src/seam/otel_log_exporter.dart</file>
     <file>lib/src/seam/otlp_incident_bundle_exporter.dart</file>
+    <file>lib/src/seam/otlp_endpoint.dart</file>
     <file>lib/src/seam/flight_recorder_uploader.dart</file>
     <file>lib/src/seam/otlp_telemetry_exporter.dart</file>
     <file>lib/src/seam/telemetry_span.dart</file>

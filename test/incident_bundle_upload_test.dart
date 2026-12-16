@@ -7,15 +7,17 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
 
 final class _RecordedRequest {
-  _RecordedRequest(this.url, this.body);
+  _RecordedRequest(this.url, this.body, this.headers);
 
   final Uri url;
   final String body;
+  final Map<String, String> headers;
 }
 
 /// An HTTP client that records every OTLP request and answers [status].
@@ -29,7 +31,13 @@ final class _RecordingClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final body = await request.finalize().bytesToString();
     if (throwOnSend) throw http.ClientException('collector unreachable');
-    requests.add(_RecordedRequest(request.url, body));
+    requests.add(
+      _RecordedRequest(
+        request.url,
+        body,
+        Map<String, String>.of(request.headers),
+      ),
+    );
     return http.StreamedResponse(
       Stream<List<int>>.value(utf8.encode('{}')),
       status,
@@ -40,6 +48,17 @@ final class _RecordingClient extends http.BaseClient {
   void close() {
     closed = true;
     super.close();
+  }
+}
+
+/// An HTTP client that accepts a request and never answers it.
+final class _HangingClient extends http.BaseClient {
+  int calls = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    calls++;
+    return Completer<http.StreamedResponse>().future;
   }
 }
 
@@ -63,6 +82,13 @@ final class _CapturingUploadPort implements IncidentBundleUploadPort {
   final List<ZfaContext> contexts = <ZfaContext>[];
   Result<void, AppFailure> answer = const Ok<void, AppFailure>(null);
 
+  /// How many of the next calls throw instead of answering.
+  int throwTimes = 0;
+
+  /// Completes on the first call, so a test awaits the call instead of a
+  /// wall-clock delay.
+  final Completer<void> called = Completer<void>();
+
   @override
   String get id => 'capturing-upload-port';
 
@@ -73,8 +99,33 @@ final class _CapturingUploadPort implements IncidentBundleUploadPort {
   }) async {
     bundles.add(bundle);
     contexts.add(context);
+    if (!called.isCompleted) called.complete();
+    if (throwTimes > 0) {
+      throwTimes--;
+      throw StateError('upload port exploded');
+    }
     return answer;
   }
+}
+
+/// A [ZfaFlightRecorderArchive] whose writes can be made to throw on demand.
+final class _ThrowingArchive implements ZfaFlightRecorderArchive {
+  bool throwOnWrite = false;
+  final List<ZfaFlightRecord> _records = <ZfaFlightRecord>[];
+
+  @override
+  List<ZfaFlightRecord> read() => List<ZfaFlightRecord>.of(_records);
+
+  @override
+  void write(List<ZfaFlightRecord> records) {
+    if (throwOnWrite) throw StateError('archive is read-only');
+    _records
+      ..clear()
+      ..addAll(records);
+  }
+
+  @override
+  void clear() => _records.clear();
 }
 
 ZfaFlightRecorder _recorder() {
@@ -108,6 +159,14 @@ Map<String, Object?>? _attribute(Map<String, Object?> record, String key) {
     if (entry['key'] == key) return entry['value'] as Map<String, Object?>;
   }
   return null;
+}
+
+/// Collects the warnings that reach the root logger while the test runs.
+List<LogRecord> _captureLogs() {
+  final records = <LogRecord>[];
+  final subscription = Logger.root.onRecord.listen(records.add);
+  addTearDown(subscription.cancel);
+  return records;
 }
 
 void main() {
@@ -172,6 +231,51 @@ void main() {
       );
     });
 
+    test('sends a JSON content type and no authorization by default', () async {
+      await exporter.upload(_recorder().export(appVersion: '1'));
+
+      final headers = client.requests.single.headers;
+      expect(headers['Content-Type'], 'application/json');
+      expect(headers.containsKey('Authorization'), isFalse);
+    });
+
+    test('sends an api key as a bearer authorization', () async {
+      final keyed = OtlpIncidentBundleExporter(
+        collectorBaseEndpoint: Uri.parse('http://collector:4318'),
+        serviceName: 'zik_zak',
+        apiKey: 'secret-token',
+        httpClient: client,
+      );
+
+      await keyed.upload(_recorder().export(appVersion: '1'));
+
+      expect(
+        client.requests.single.headers['Authorization'],
+        'Bearer secret-token',
+      );
+      expect(
+        client.requests.single.headers['Content-Type'],
+        'application/json',
+      );
+    });
+
+    test('the default request timeout is ten seconds', () {
+      expect(exporter.requestTimeout, const Duration(seconds: 10));
+    });
+
+    test('a silent collector times out and answers false', () async {
+      final hanging = _HangingClient();
+      final timed = OtlpIncidentBundleExporter(
+        collectorBaseEndpoint: Uri.parse('http://collector:4318'),
+        serviceName: 'zik_zak',
+        requestTimeout: const Duration(milliseconds: 20),
+        httpClient: hanging,
+      );
+
+      expect(await timed.upload(_recorder().export(appVersion: '1')), isFalse);
+      expect(hanging.calls, 1);
+    });
+
     test('rewrites a /v1/traces base endpoint to /v1/logs', () async {
       final tracesBased = OtlpIncidentBundleExporter(
         collectorBaseEndpoint: Uri.parse('http://collector:4318/v1/traces'),
@@ -184,8 +288,48 @@ void main() {
       expect(client.requests.single.url.path, '/v1/logs');
     });
 
-    test('answers false when the collector rejects the bundle', () async {
-      client.status = 500;
+    test('re-roots a signal that is not at the start of the path', () async {
+      final rooted = OtlpIncidentBundleExporter(
+        collectorBaseEndpoint: Uri.parse(
+          'http://collector:4318/otlp/v1/traces',
+        ),
+        serviceName: 'zik_zak',
+        httpClient: client,
+      );
+
+      await rooted.upload(_recorder().export(appVersion: '1'));
+
+      expect(client.requests.single.url.path, '/otlp/v1/logs');
+    });
+
+    test(
+      'appends the signal to a base endpoint with a trailing slash',
+      () async {
+        final slashed = OtlpIncidentBundleExporter(
+          collectorBaseEndpoint: Uri.parse('http://collector:4318/otlp/'),
+          serviceName: 'zik_zak',
+          httpClient: client,
+        );
+
+        await slashed.upload(_recorder().export(appVersion: '1'));
+
+        expect(client.requests.single.url.path, '/otlp/v1/logs');
+      },
+    );
+
+    for (final status in <int>[201, 204]) {
+      test('answers true for the $status success status', () async {
+        client.status = status;
+
+        expect(
+          await exporter.upload(_recorder().export(appVersion: '1')),
+          isTrue,
+        );
+      });
+    }
+
+    test('answers false for a 3xx status', () async {
+      client.status = 302;
 
       expect(
         await exporter.upload(_recorder().export(appVersion: '1')),
@@ -193,13 +337,38 @@ void main() {
       );
     });
 
-    test('answers false when the transport throws', () async {
+    test('logs a warning when the collector rejects the bundle', () async {
+      final records = _captureLogs();
+      client.status = 500;
+
+      expect(
+        await exporter.upload(_recorder().export(appVersion: '1')),
+        isFalse,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      final warning = records.singleWhere(
+        (record) => record.level == Level.WARNING,
+      );
+      expect(warning.message, contains('/v1/logs'));
+      expect(warning.message, contains('500 - {}'));
+    });
+
+    test('logs a warning when the transport throws', () async {
+      final records = _captureLogs();
       client.throwOnSend = true;
 
       expect(
         await exporter.upload(_recorder().export(appVersion: '1')),
         isFalse,
       );
+      await Future<void>.delayed(Duration.zero);
+
+      final warning = records.singleWhere(
+        (record) => record.level == Level.WARNING,
+      );
+      expect(warning.message, contains('/v1/logs'));
+      expect(warning.message, contains('collector unreachable'));
     });
 
     test('dispose leaves a caller-injected client open', () async {
@@ -298,11 +467,37 @@ void main() {
       expect(result.isErr, isTrue);
       expect(result.errorOrNull?.message, 'collector down');
     });
+
+    test('maps a throwing recorder export to a typed Err', () async {
+      final archive = _ThrowingArchive();
+      final recorder = ZfaFlightRecorder(
+        clock: const ZfaSystemClock(),
+        maxEntries: 8,
+        maxBytes: 4096,
+        archive: archive,
+      );
+      recorder.recordFailure(
+        AppFailure.unexpected(message: 'boom'),
+        traceId: 'trace-1',
+      );
+      archive.throwOnWrite = true;
+      final port = _CapturingUploadPort();
+      final uploader = FlightRecorderUploader(
+        recorder: recorder,
+        port: port,
+        appVersion: '1.2.3',
+      );
+
+      final result = await uploader.uploadIncident(context: ZfaContext.root());
+
+      expect(result.isErr, isTrue);
+      expect(result.errorOrNull?.message, contains('read-only'));
+      expect(port.bundles, isEmpty);
+    });
   });
 
   group('ZuraffaObservability crash-bundle capture', () {
-    test('an uncaught zone error uploads the flight recorder bundle', () async {
-      final port = _CapturingUploadPort();
+    Future<void> armed(_CapturingUploadPort port) async {
       final observability = ZuraffaObservability(
         crashBundleUploader: FlightRecorderUploader(
           recorder: _recorder(),
@@ -315,17 +510,69 @@ void main() {
         observability.resetCaptureForTesting();
         await FailureReporterRegistry.instance.reset();
       });
-
       final zone = await observability.installGlobalErrorCapture(
         reportUncaughtAsSpan: false,
       );
       zone.run(() {
         scheduleMicrotask(() => throw StateError('boom-upload'));
       });
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+
+    Future<LogRecord> warningMatching(
+      List<LogRecord> records,
+      bool Function(LogRecord) matches,
+    ) async {
+      // Bounded: a missing warning fails the test instead of hanging it.
+      for (var turn = 0; turn < 100; turn++) {
+        final found = records.where(matches);
+        if (found.isNotEmpty) return found.first;
+        await Future<void>.delayed(Duration.zero);
+      }
+      fail('no matching warning was logged');
+    }
+
+    test('an uncaught zone error uploads the flight recorder bundle', () async {
+      final port = _CapturingUploadPort();
+      await armed(port);
+
+      await port.called.future;
 
       expect(port.bundles, hasLength(1));
       expect(port.bundles.single.failure?.message, contains('boom-upload'));
+    });
+
+    test('a typed Err from the port is swallowed and logged', () async {
+      final records = _captureLogs();
+      final port = _CapturingUploadPort()
+        ..answer = Result.err(AppFailure.network(message: 'collector down'));
+      await armed(port);
+
+      final warning = await warningMatching(
+        records,
+        (record) =>
+            record.level == Level.WARNING &&
+            record.message.contains('Crash-bundle upload failed'),
+      );
+
+      expect(warning.message, contains('collector down'));
+      expect(port.bundles, hasLength(1));
+    });
+
+    test('a throwing port is swallowed and logged, not rethrown', () async {
+      final records = _captureLogs();
+      final port = _CapturingUploadPort()..throwTimes = 1;
+      await armed(port);
+
+      final warning = await warningMatching(
+        records,
+        (record) =>
+            record.level == Level.WARNING &&
+            record.message.contains('Crash-bundle upload failed'),
+      );
+
+      // One call: an escaped error would funnel back in and upload again.
+      expect(port.bundles, hasLength(1));
+      expect(warning.error, isA<StateError>());
     });
   });
 }

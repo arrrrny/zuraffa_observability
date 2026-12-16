@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'incident_bundle_exporter.dart';
+import 'otlp_endpoint.dart';
 
 /// Uploads a [ZfaIncidentBundle] to an OpenTelemetry collector over
 /// OTLP/HTTP JSON (issue #17, `zuraffa_core#351`).
@@ -51,24 +52,11 @@ final class OtlpIncidentBundleExporter implements IncidentBundleExporter {
     http.Client? httpClient,
   }) : _ownsHttpClient = httpClient == null,
        _httpClient = httpClient ?? http.Client() {
-    _logsEndpoint = _endpointFor('/v1/logs');
+    _logsEndpoint = otlpEndpointFor(collectorBaseEndpoint, '/v1/logs');
   }
 
   /// The resolved OTLP logs endpoint.
   Uri get logsEndpoint => _logsEndpoint;
-
-  Uri _endpointFor(String signal) {
-    final path = collectorBaseEndpoint.path;
-    final signalIndex = path.indexOf('/v1/');
-    if (signalIndex >= 0) {
-      return collectorBaseEndpoint.replace(
-        path: '${path.substring(0, signalIndex)}$signal',
-      );
-    }
-    return collectorBaseEndpoint.replace(
-      path: path.endsWith('/') ? '$path${signal.substring(1)}' : '$path$signal',
-    );
-  }
 
   @override
   Future<bool> upload(ZfaIncidentBundle bundle) async {
