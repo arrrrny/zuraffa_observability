@@ -2,3 +2,4 @@
 .dart_tool/
 # Mutation gate output
 mutation-out/
+.zread/
