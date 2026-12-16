@@ -44,6 +44,8 @@ expensive than it needed to be.
 - `ZuraffaObservability` facade — `init()` wires the otel-backed
   `TraceObserver`; `enableOtelReporting(...)` configures export;
   `installGlobalErrorCapture(...)` arms the pure-Dart uncaught-error funnel
+  and, when a `FlightRecorderUploader` is injected, uploads the flight
+  recorder's crash bundle for every uncaught error
 - `OtelTracer` — OpenTelemetry tracer wrapper
 - `OtelFailureReporter` — reports use-case failures to otel
 - `ScraperTelemetry` (v8) — causal `TelemetrySpan`s + exactly-once
@@ -53,6 +55,10 @@ expensive than it needed to be.
 - `InMemoryTelemetrySpanExporter` — in-memory mock exporter for tests
 - `OtlpTelemetryExporter` — OTLP/HTTP JSON export of spans (`/v1/traces`)
   and per-operation duration metrics (`/v1/metrics`)
+- `OtlpIncidentBundleExporter` + `FlightRecorderUploader` (v8) — upload a
+  `ZfaFlightRecorder` crash bundle (the canonical `.zfa.trace.json`) as one
+  OTLP log record (`/v1/logs`), carrying the schema, app version, record
+  counts and terminal failure as attributes
 - `ZikZakTelemetryFixture` — a real ZikZak-shaped telemetry fixture
 
 ## Install

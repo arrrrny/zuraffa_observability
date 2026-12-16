@@ -6,6 +6,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'otel_failure_reporter.dart';
 import 'seam/failure_report.dart';
 import 'seam/failure_reporter_registry.dart';
+import 'seam/flight_recorder_uploader.dart';
 import 'seam/log_level.dart';
 import 'seam/otel_log_exporter.dart';
 import 'seam/retry_policy.dart';
@@ -22,20 +23,25 @@ class ZuraffaObservability {
   /// Creates a facade over [failureRegistry] and [traceObserver].
   ///
   /// [failureRegistry] defaults to the process-wide registry so ambient hooks
-  /// keep working; tests and the module inject their own.
+  /// keep working; tests and the module inject their own. [crashBundleUploader]
+  /// arms crash-bundle upload: an uncaught error exports the flight recorder's
+  /// ring and uploads it through the uploader's port.
   ZuraffaObservability({
     FailureReporterRegistry? failureRegistry,
     TraceObserver? traceObserver,
     OtelLogExporter? logExporter,
+    FlightRecorderUploader? crashBundleUploader,
   }) : failureRegistry = failureRegistry ?? FailureReporterRegistry.instance,
        _traceObserver = traceObserver ?? const NoOpTraceObserver(),
-       _logExporter = logExporter;
+       _logExporter = logExporter,
+       _crashBundleUploader = crashBundleUploader;
 
   /// The registry every failure report is routed through.
   final FailureReporterRegistry failureRegistry;
 
   final TraceObserver _traceObserver;
   OtelLogExporter? _logExporter;
+  final FlightRecorderUploader? _crashBundleUploader;
 
   /// The logger uncaught errors are funnelled through.
   ///
@@ -167,8 +173,9 @@ class ZuraffaObservability {
     _captureZone = null;
   }
 
-  /// The funnel every uncaught error lands in: log SEVERE (→ log exporter)
-  /// and optionally report a failure span.
+  /// The funnel every uncaught error lands in: log SEVERE (→ log exporter),
+  /// optionally report a failure span, and upload the flight recorder's crash
+  /// bundle when one is armed.
   void _captureUncaught(
     Object error,
     StackTrace stackTrace,
@@ -176,11 +183,38 @@ class ZuraffaObservability {
   ) {
     _captureLogger.severe('Uncaught error', error, stackTrace);
 
+    final failure = AppFailure.from(error, stackTrace);
     if (reportUncaughtAsSpan) {
-      failureRegistry.reportFailure(
-        AppFailure.from(error, stackTrace),
-        stackTrace: stackTrace,
+      failureRegistry.reportFailure(failure, stackTrace: stackTrace);
+    }
+
+    final uploader = _crashBundleUploader;
+    if (uploader != null) {
+      unawaited(_uploadCrashBundle(uploader, failure));
+    }
+  }
+
+  /// Exports and uploads the crash bundle, swallowing every error.
+  ///
+  /// This runs inside the uncaught-error handler: a failure here must never
+  /// escape as a second uncaught error, so both a typed [Err] and a thrown
+  /// error end as one warning record.
+  Future<void> _uploadCrashBundle(
+    FlightRecorderUploader uploader,
+    AppFailure failure,
+  ) async {
+    try {
+      final result = await uploader.uploadIncident(
+        failure: failure,
+        context: ZfaContext.root(),
       );
+      if (result case Err(:final failure)) {
+        _captureLogger.warning(
+          'Crash-bundle upload failed: ${failure.message}',
+        );
+      }
+    } on Object catch (error) {
+      _captureLogger.warning('Crash-bundle upload failed', error);
     }
   }
 }
