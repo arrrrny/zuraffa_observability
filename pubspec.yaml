@@ -15,7 +15,7 @@ dependencies:
   # dev.34 is RETRACTED on pub.dev; the floor tracks the published v8 line.
   # dev.41 is the first release carrying ZfaFlightRecorder/ZfaIncidentBundle
   # (zuraffa_core#351), which the crash-bundle uploader imports.
-  zuraffa_core: ^8.0.0-dev.41
+  zuraffa_core: ^8.0.0-dev.45
 
 dev_dependencies:
   api_summary: ^1.3.1
