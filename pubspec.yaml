@@ -1,6 +1,6 @@
 name: zuraffa_observability
 description: OpenTelemetry capability for Zuraffa - tracer, failure reporter, v8 scraper telemetry (intents, cache freshness, patches, scraper cost), and the simulation span capture (optional companion package; issue #1661).
-version: 8.0.0-dev.41
+version: 8.0.0-dev.45
 homepage: https://zuraffa.com
 repository: https://github.com/arrrrny/zuraffa_observability
 issue_tracker: https://github.com/arrrrny/zuraffa_observability/issues
@@ -23,3 +23,9 @@ dev_dependencies:
   mutation_test: ^1.8.1
   test: ^1.33.0
   zuraffa_mutation_gate: ^0.12.0
+
+# Fleet dev policy: xml pinned to the latest release; sibling fleet
+# checkouts resolve not-yet-published constraints locally.
+# dependency_overrides are stripped on publish.
+dependency_overrides:
+  xml: 7.1.0
