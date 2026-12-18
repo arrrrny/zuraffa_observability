@@ -6,6 +6,8 @@ import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
 
+import 'wait_until.dart';
+
 /// An [http.Client] that records every request and answers [status].
 final class _RecordingClient extends http.BaseClient {
   int status = 200;
@@ -80,12 +82,6 @@ final class _ControlledClient extends http.BaseClient {
 
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
-Future<void> _waitUntil(bool Function() condition) async {
-  for (var turn = 0; turn < 200 && !condition(); turn++) {
-    await Future<void>.delayed(const Duration(milliseconds: 1));
-  }
-}
-
 Map<String, Object?> _decode(String body) =>
     jsonDecode(body) as Map<String, Object?>;
 
@@ -135,8 +131,10 @@ void main() {
   group('OtelLogExporter', () {
     late _RecordingClient client;
     late OtelLogExporter exporter;
+    late Level previousRootLevel;
 
     setUp(() {
+      previousRootLevel = Logger.root.level;
       Logger.root.level = Level.ALL;
       client = _RecordingClient();
       exporter = _exporterFor(client);
@@ -144,7 +142,7 @@ void main() {
 
     tearDown(() async {
       await exporter.dispose();
-      Logger.root.level = Level.INFO;
+      Logger.root.level = previousRootLevel;
     });
 
     Future<void> emit(
@@ -503,7 +501,7 @@ void main() {
 
         await emit('one');
         await emit('two');
-        await _waitUntil(() => own.requests.isNotEmpty);
+        await waitUntil(() => own.requests.isNotEmpty);
 
         expect(own.requests, hasLength(1));
         expect(_logRecords(_decode(own.requests.single.body)), hasLength(2));
@@ -520,7 +518,7 @@ void main() {
 
         await emit('one');
         await emit('two');
-        await _waitUntil(() => own.requests.isNotEmpty);
+        await waitUntil(() => own.requests.isNotEmpty);
         await ownExporter.flush();
         final count = own.requests.length;
 
@@ -704,7 +702,7 @@ void main() {
 
         expect(controlled.requests, hasLength(1));
         controlled.release(0);
-        await _waitUntil(() => controlled.events.length >= 3);
+        await waitUntil(() => controlled.events.length >= 3);
 
         expect(controlled.events.take(3), ['start:1', 'complete:1', 'start:2']);
 
@@ -725,11 +723,11 @@ void main() {
         ownExporter.start();
 
         await emit('one');
-        await _waitUntil(() => own.requests.isNotEmpty);
+        await waitUntil(() => own.requests.isNotEmpty);
         expect(own.requests, hasLength(1));
 
         await emit('two');
-        await _waitUntil(() => own.requests.length == 2);
+        await waitUntil(() => own.requests.length == 2);
         expect(own.requests, hasLength(2));
       });
     });

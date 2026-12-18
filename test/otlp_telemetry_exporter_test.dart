@@ -6,6 +6,8 @@ import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
 
+import 'wait_until.dart';
+
 final class _RecordedRequest {
   _RecordedRequest(this.url, this.body, this.headers);
 
@@ -133,12 +135,6 @@ Map<String, Object?> _dataPoint(Map<String, Object?> metric) =>
     ((metric['sum'] as Map<String, Object?>)['dataPoints'] as List<Object?>)
             .single
         as Map<String, Object?>;
-
-Future<void> _waitUntil(bool Function() condition) async {
-  for (var turn = 0; turn < 200 && !condition(); turn++) {
-    await Future<void>.delayed(const Duration(milliseconds: 1));
-  }
-}
 
 void main() {
   group('OtlpTelemetryExporter', () {
@@ -428,15 +424,21 @@ void main() {
         expect(sum['isMonotonic'], isFalse);
       }
 
-      final op = metrics.firstWhere((metric) {
-        final attributes = (_dataPoint(metric)['attributes'] as List<Object?>)
-            .cast<Map<String, Object?>>();
-        return (attributes.single['value']
-                as Map<String, Object?>)['stringValue'] ==
-            'op';
-      });
-      final point = _dataPoint(op);
-      expect(point['asDouble'], closeTo(300, 100));
+      Map<String, Object?> pointFor(String operation) => _dataPoint(
+        metrics.firstWhere((metric) {
+          final attributes = (_dataPoint(metric)['attributes'] as List<Object?>)
+              .cast<Map<String, Object?>>();
+          return (attributes.single['value']
+                  as Map<String, Object?>)['stringValue'] ==
+              operation;
+        }),
+      );
+
+      final point = pointFor('op');
+      // The batch's two `op` spans sum to 300 ms; the tight tolerance fails
+      // when aggregation keeps only one of them (100 or 200 ms).
+      expect(point['asDouble'], closeTo(300, 5));
+      expect(pointFor('other')['asDouble'], closeTo(50, 5));
       expect(
         int.parse(point['timeUnixNano'] as String),
         closeTo(
@@ -548,7 +550,7 @@ void main() {
       expect(client.requests, isEmpty);
 
       batched.export(_span('two'));
-      await _waitUntil(() => client.requests.isNotEmpty);
+      await waitUntil(() => client.requests.isNotEmpty);
 
       expect(client.requests.map((request) => request.url.path), [
         '/v1/traces',
@@ -557,10 +559,19 @@ void main() {
     });
 
     test('dispose is idempotent', () async {
+      // A failed delivery keeps the batch pending, so a second dispose that
+      // skipped the disposed guard would flush it again: this pins ONE flush.
+      client.status = 500;
+      exporter.export(_span('op'));
+
       await exporter.dispose();
       await exporter.dispose();
 
       expect(exporter.isDisposed, isTrue);
+      expect(client.requests.map((request) => request.url.path), [
+        '/v1/traces',
+        '/v1/metrics',
+      ]);
       expect(client.closed, isFalse);
     });
   });

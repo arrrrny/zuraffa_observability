@@ -5,6 +5,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
 
+import 'wait_until.dart';
+
 final class _CapturingReporter extends FailureReporter {
   _CapturingReporter(this.id);
 
@@ -155,12 +157,6 @@ final class _SpyStore extends FailureReportStore {
   @override
   Future<void> clear() async {
     clears++;
-  }
-}
-
-Future<void> _waitUntil(bool Function() condition) async {
-  for (var turn = 0; turn < 200 && !condition(); turn++) {
-    await Future<void>.delayed(const Duration(milliseconds: 1));
   }
 }
 
@@ -359,7 +355,7 @@ void main() {
       expect(reporter.reports, isEmpty);
 
       queue.enqueue(_report());
-      await _waitUntil(() => reporter.reports.length == 2);
+      await waitUntil(() => reporter.reports.length == 2);
 
       expect(reporter.reports, hasLength(2));
     });
@@ -470,7 +466,7 @@ void main() {
       addTearDown(queue.dispose);
 
       expect(queue.isInitialized, isFalse);
-      await _waitUntil(() => reporter.reports.isNotEmpty);
+      await waitUntil(() => reporter.reports.isNotEmpty);
 
       expect(queue.isInitialized, isTrue);
       expect(reporter.reports, hasLength(1));
@@ -484,7 +480,7 @@ void main() {
         flushInterval: const Duration(hours: 1),
       );
       addTearDown(queue.dispose);
-      await _waitUntil(() => queue.isInitialized);
+      await waitUntil(() => queue.isInitialized);
 
       queue.enqueue(_report());
       await queue.flush();
@@ -502,7 +498,7 @@ void main() {
       addTearDown(queue.dispose);
 
       queue.enqueue(_report());
-      await _waitUntil(() => reporter.reports.isNotEmpty);
+      await waitUntil(() => reporter.reports.isNotEmpty);
 
       expect(reporter.reports, hasLength(1));
     });
