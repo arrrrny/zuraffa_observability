@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
@@ -14,9 +15,10 @@ final class _RecordingTraceObserver implements TraceObserver {
 }
 
 final class _FakeLogPort implements LogExportPort {
-  _FakeLogPort({this.failStart = false});
+  _FakeLogPort({this.failStart = false, this.failStop = false});
 
   final bool failStart;
+  final bool failStop;
   int starts = 0;
   int flushes = 0;
   int stops = 0;
@@ -48,6 +50,9 @@ final class _FakeLogPort implements LogExportPort {
     required ZfaContext context,
   }) async {
     stops++;
+    if (failStop) {
+      return Result.err(AppFailure.unexpected(message: 'log export stuck'));
+    }
     return const Ok<void, AppFailure>(null);
   }
 }
@@ -221,6 +226,28 @@ void main() {
         queue.isDisposed,
         isTrue,
         reason: 'the periodic flush timer must not outlive stop()',
+      );
+    });
+
+    test('a failing stop is logged, not thrown', () async {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+      final module = ObservabilityModule(
+        failureRegistry: FailureReporterRegistry(),
+        logPort: _FakeLogPort(failStop: true),
+        traceObserver: _RecordingTraceObserver(),
+      );
+
+      await module.start(ZfaContext.root());
+      await module.stop();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        records
+            .map((record) => record.message)
+            .any((message) => message.contains('Log export failed to stop')),
+        isTrue,
       );
     });
 
