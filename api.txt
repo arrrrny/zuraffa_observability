@@ -391,6 +391,16 @@ package:zuraffa_observability/zuraffa_observability.dart:
     dispose (method: Future<void> Function())
     flush (method: Future<void> Function())
     start (method: void Function())
+  OtelTelemetryMiddleware (class<I, O> extends Object implements ZfaMiddleware<I, O>, final):
+    new (const constructor: OtelTelemetryMiddleware<I, O> Function({Map<String, String> attributes = {}, AppFailure? Function(Object, StackTrace?) classifier = AppFailure.from, required TelemetrySpanExporter exporter, FailureReportingPort? failurePort, String? operation, TelemetrySpan? parent, RedactionTrustPolicy redactionPolicy = RedactionTrustPolicy.strict}))
+    attributes (getter: Map<String, String>)
+    classifier (getter: AppFailure? Function(Object, StackTrace?))
+    exporter (getter: TelemetrySpanExporter)
+    failurePort (getter: FailureReportingPort?)
+    operation (getter: String?)
+    parent (getter: TelemetrySpan?)
+    redactionPolicy (getter: RedactionTrustPolicy)
+    intercept (method: Future<Result<O, AppFailure>> Function(I, ZfaContext, Future<Result<O, AppFailure>> Function(I, ZfaContext)))
   OtelTracer (class extends Object implements TraceObserver):
     instance (static getter: OtelTracer)
     spanFromContext (static method: APISpan? Function([Context?]))
@@ -803,18 +813,20 @@ package:http/src/client.dart (^1.6.0):
   Client (referenced)
 package:logging/src/level.dart (^1.3.0):
   Level (referenced)
-package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.45):
+package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.51):
   ZfaBootstrapBuilder (referenced)
   ZfaModule (referenced)
-package:zuraffa_core/src/durable/observability/zfa_flight_recorder.dart (^8.0.0-dev.45):
+package:zuraffa_core/src/durable/observability/zfa_flight_recorder.dart (^8.0.0-dev.51):
   ZfaFlightRecorder (referenced)
-package:zuraffa_core/src/durable/observability/zfa_incident_bundle.dart (^8.0.0-dev.45):
+package:zuraffa_core/src/durable/observability/zfa_incident_bundle.dart (^8.0.0-dev.51):
   ZfaIncidentBundle (referenced)
-package:zuraffa_core/src/durable/store/zfa_type_registry.dart (^8.0.0-dev.45):
+package:zuraffa_core/src/durable/store/zfa_type_registry.dart (^8.0.0-dev.51):
   ZfaTypeRegistry (referenced)
-package:zuraffa_core/src/runtime/context/zfa_context.dart (^8.0.0-dev.45):
+package:zuraffa_core/src/runtime/context/zfa_context.dart (^8.0.0-dev.51):
   ZfaContext (referenced)
-package:zuraffa_core/src/runtime/failure/app_failure.dart (^8.0.0-dev.45):
+package:zuraffa_core/src/runtime/failure/app_failure.dart (^8.0.0-dev.51):
   AppFailure (referenced)
-package:zuraffa_core/src/runtime/failure/result.dart (^8.0.0-dev.45):
+package:zuraffa_core/src/runtime/failure/result.dart (^8.0.0-dev.51):
   Result (referenced)
+package:zuraffa_core/src/runtime/pipeline/zfa_middleware.dart (^8.0.0-dev.51):
+  ZfaMiddleware (referenced)
