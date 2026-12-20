@@ -301,38 +301,40 @@ class OtelLogExporter {
     }
   }
 
-  Map<String, dynamic> _buildOtlpPayload(List<LogRecord> batch) {
+  Map<String, Object?> _buildOtlpPayload(List<LogRecord> batch) {
     final logRecords = batch.map((record) {
-      final logRecord = <String, dynamic>{
-        'timeUnixNano': '${record.time.microsecondsSinceEpoch * 1000}',
-        'severityNumber': _severityNumber(record.level),
-        'severityText': record.level.name,
-        'body': {'stringValue': record.message},
-        'attributes': [
-          {
-            'key': 'logger.name',
-            'value': {'stringValue': record.loggerName},
-          },
-        ],
-      };
+      final attributes = <Map<String, Object?>>[
+        {
+          'key': 'logger.name',
+          'value': {'stringValue': record.loggerName},
+        },
+      ];
 
       if (record.error != null) {
-        (logRecord['attributes'] as List).add({
+        attributes.add({
           'key': 'exception.message',
           'value': {'stringValue': record.error.toString()},
         });
-        (logRecord['attributes'] as List).add({
+        attributes.add({
           'key': 'exception.type',
           'value': {'stringValue': record.error.runtimeType.toString()},
         });
       }
 
       if (record.stackTrace != null) {
-        (logRecord['attributes'] as List).add({
+        attributes.add({
           'key': 'exception.stacktrace',
           'value': {'stringValue': record.stackTrace.toString()},
         });
       }
+
+      final logRecord = <String, Object?>{
+        'timeUnixNano': '${record.time.microsecondsSinceEpoch * 1000}',
+        'severityNumber': _severityNumber(record.level),
+        'severityText': record.level.name,
+        'body': {'stringValue': record.message},
+        'attributes': attributes,
+      };
 
       return logRecord;
     }).toList();

@@ -82,6 +82,27 @@ void main() {
       );
       expect(only('parser.decode')!.attributes['failure.kind'], 'parser');
     });
+
+    test('a failing stage rethrows the original error and stack', () async {
+      final error = StateError('boom');
+      final stackTrace = StackTrace.current;
+
+      try {
+        await telemetry.stage<int>(
+          operation: 'parser.decode',
+          body: (_) async => Error.throwWithStackTrace(error, stackTrace),
+        );
+        fail('stage must rethrow');
+      } on StateError catch (caught, caughtStack) {
+        expect(caught, same(error));
+        expect(caughtStack, same(stackTrace));
+      }
+
+      // The span ended and was exported on the way out.
+      final span = only('parser.decode')!;
+      expect(span.isEnded, isTrue);
+      expect(span.attributes['failure.kind'], 'unknown');
+    });
   });
 
   group('retry', () {

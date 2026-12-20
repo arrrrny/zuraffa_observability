@@ -6,7 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_observability/zuraffa_observability.dart';
 
-import 'wait_until.dart';
+import '../wait_until.dart';
 
 /// An [http.Client] that records every request and answers [status].
 final class _RecordingClient extends http.BaseClient {

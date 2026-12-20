@@ -61,5 +61,6 @@ export 'src/v8/scraper_failure_taxonomy.dart';
 export 'src/v8/scraper_telemetry.dart';
 export 'src/v8/span_recorder.dart';
 export 'src/v8/telemetry_dimensions.dart';
+export 'src/v8/telemetry_middleware.dart';
 export 'src/v8/telemetry_redaction.dart';
 export 'src/v8/zikzak_telemetry_fixture.dart';

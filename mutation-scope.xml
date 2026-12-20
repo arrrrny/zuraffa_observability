@@ -28,8 +28,9 @@
     <file>lib/src/seam/flight_recorder_uploader.dart</file>
     <file>lib/src/seam/otlp_telemetry_exporter.dart</file>
     <file>lib/src/seam/telemetry_span.dart</file>
+    <file>lib/src/v8/telemetry_middleware.dart</file>
   </files>
   <commands>
-    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 2 test/observability_module_test.dart test/failure_reporting_test.dart test/otel_log_exporter_test.dart test/otlp_telemetry_exporter_test.dart test/incident_bundle_upload_test.dart test/telemetry_span_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 2 test/observability_module_test.dart test/failure_reporting_test.dart test/seam/otel_log_exporter_test.dart test/otlp_telemetry_exporter_test.dart test/incident_bundle_upload_test.dart test/telemetry_span_test.dart test/v8/telemetry_middleware_test.dart</command>
   </commands>
 </mutations>

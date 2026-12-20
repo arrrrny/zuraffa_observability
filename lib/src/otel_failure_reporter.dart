@@ -1,5 +1,6 @@
 import 'package:dartastic_opentelemetry/dartastic_opentelemetry.dart'
     show
+        APISpan,
         APITracer,
         APITracerProvider,
         Attributes,
@@ -178,7 +179,7 @@ class OtelFailureReporter extends FailureReporter {
   }
 
   /// Add failure-type-specific attributes to the span.
-  void _addFailureAttributes(dynamic span, AppFailure failure) {
+  void _addFailureAttributes(APISpan span, AppFailure failure) {
     void add(Map<String, Object> attributes) =>
         span.addAttributes(Attributes.of(attributes));
 
