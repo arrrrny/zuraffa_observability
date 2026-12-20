@@ -55,8 +55,9 @@ void main() {
     TelemetrySpan? parent,
     String? operation,
     Map<String, String> attributes = const <String, String>{},
+    TelemetrySpanExporter? spanExporter,
   }) => OtelTelemetryMiddleware<String, int>(
-    exporter: exporter,
+    exporter: spanExporter ?? exporter,
     failurePort: failurePort,
     classifier: classifier ?? AppFailure.from,
     parent: parent,
@@ -212,6 +213,46 @@ void main() {
     expect(exporter.spans.single.attributes['failure.kind'], 'cancelled');
   });
 
+  test(
+    'a cooperative abort is attributed as its wrapped typed failure',
+    () async {
+      final port = _RecordingFailurePort();
+      final abort = ZfaContextAbortedException(
+        AppFailure.timeout(message: 'deadline'),
+      );
+
+      final result = await run(
+        middleware(failurePort: port),
+        handler: (_, _) async => throw abort,
+      );
+
+      expect(result.errorOrNull, isA<TimeoutFailure>());
+      expect(exporter.spans.single.attributes['failure.kind'], 'timeout');
+      expect(port.reports.single.failure, isA<TimeoutFailure>());
+    },
+  );
+
+  test('a throwing exporter never changes the use case result', () async {
+    final ok = await run(
+      middleware(spanExporter: _ThrowingExporter()),
+      handler: (_, _) async => const Ok<int, AppFailure>(7),
+    );
+
+    expect(ok, const Ok<int, AppFailure>(7));
+  });
+
+  test('a throwing exporter never masks the original error', () async {
+    await expectLater(
+      run(
+        middleware(spanExporter: _ThrowingExporter()),
+        handler: (_, _) async => throw StateError('original'),
+      ),
+      throwsA(
+        isA<StateError>().having((e) => e.message, 'message', 'original'),
+      ),
+    );
+  });
+
   test('a throwing failure port never changes the use case result', () async {
     final port = _RecordingFailurePort()..throwOnReport = StateError('port');
 
@@ -300,4 +341,10 @@ final class _ThrowingMiddleware implements ZfaMiddleware<String, int> {
     log.add('entered');
     throw AppFailure.network(message: 'inner');
   }
+}
+
+/// An exporter whose sink is broken: every export throws.
+final class _ThrowingExporter implements TelemetrySpanExporter {
+  @override
+  void export(TelemetrySpan span) => throw StateError('exporter boom');
 }

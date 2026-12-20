@@ -15,11 +15,13 @@ import 'telemetry_redaction.dart';
 ///
 /// On the error path the raw error is classified into the v8 [AppFailure]
 /// vocabulary through [classifier] (falling back to [AppFailure.from] when it
-/// declines), the failure's stable `kind`/`code`/`retryable` are attributed to
-/// the span, and the failure is handed to [failurePort] when one is injected.
-/// The layer is a pure observer: it returns the inner [Result] unchanged, it
-/// rethrows a caught error with its original stack trace, and a failing
-/// [failurePort] can never change the observed use case's outcome.
+/// declines) — except a cooperative [ZfaContextAbortedException], which is
+/// unwrapped to the typed failure it already carries. The failure's stable
+/// `kind`/`code`/`retryable` are attributed to the span, and the failure is
+/// handed to [failurePort] when one is injected. The layer is a pure observer:
+/// it returns the inner [Result] unchanged, it rethrows a caught error with
+/// its original stack trace, and a failing [failurePort] or [exporter] can
+/// never change the observed use case's outcome.
 ///
 /// Named `OtelTelemetryMiddleware` because `zuraffa_core` already exports a
 /// generic `TelemetryMiddleware`; two same-named exports would make every
@@ -91,14 +93,23 @@ final class OtelTelemetryMiddleware<I, O> implements ZfaMiddleware<I, O> {
       }
       return result;
     } on Object catch (error, stackTrace) {
-      final failure =
-          classifier(error, stackTrace) ?? AppFailure.from(error, stackTrace);
+      // A cooperative abort already carries its typed failure (cancelled,
+      // timeout, policy-denied); classifying it would fabricate an
+      // UnexpectedFailure.
+      final failure = error is ZfaContextAbortedException
+          ? error.failure
+          : classifier(error, stackTrace) ?? AppFailure.from(error, stackTrace);
       _attributeFailure(span, failure);
       await _report(failure, operationName, stackTrace, context);
       Error.throwWithStackTrace(error, stackTrace);
     } finally {
       span.end();
-      exporter.export(span);
+      try {
+        exporter.export(span);
+      } on Object {
+        // Observability is a pure observer: a broken sink must never
+        // change the outcome the use case produced.
+      }
     }
   }
 
