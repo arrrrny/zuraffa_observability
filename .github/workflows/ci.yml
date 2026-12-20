@@ -38,6 +38,66 @@ jobs:
       - name: Test
         run: dart test -j 2
 
+  proof:
+    name: boundary proof and TDD evidence
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The TDD audit reads this branch's commits against its base.
+          fetch-depth: 0
+
+      - name: Install Dart SDK
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+
+      - name: Resolve dependencies
+        run: dart pub get
+
+      - name: Install zfa
+        run: |
+          dart pub global activate zuraffa_codegen 8.0.0-dev.51
+          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+
+      - name: Boundary proof
+        run: zfa proof check
+
+      - name: TDD evidence
+        run: zfa tdd verify --branch --no-tasks
+
+  coverage:
+    name: coverage floor
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Dart SDK
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+
+      - name: Resolve dependencies
+        run: dart pub get
+
+      - name: Install zci
+        run: |
+          dart pub global activate zuraffa_ci 1.4.0
+          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+
+      # The floor lives in .coverage-floor: raise it when coverage improves,
+      # never lower it to turn a red gate green.
+      - name: Line coverage floor
+        run: |
+          zci coverage \
+            --floor-file .coverage-floor \
+            --test-concurrency 2 \
+            --lcov "${RUNNER_TEMP:-/tmp}/lcov.info" \
+            --progress json \
+            --progress-file "${RUNNER_TEMP:-/tmp}/zci-coverage-status.json"
+
   api:
     name: api.txt golden is current
     runs-on: ubuntu-latest

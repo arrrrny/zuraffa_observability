@@ -1,0 +1,8 @@
+# Line-coverage floor for `zci coverage`, calibrated on the full suite.
+#
+# Measured 2026-12-20 on the full `dart test -j 2` suite: 1024/1159 lines =
+# 88.35%. The floor is the integer below it so ordinary line-count churn does
+# not flip the gate, while a real regression does.
+#
+# Raise it when coverage improves. Never lower it to make a red gate green.
+88

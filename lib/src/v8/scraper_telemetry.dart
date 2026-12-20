@@ -104,7 +104,6 @@ class ScraperTelemetry {
       span.setAttribute('failure.code', failure.code);
       span.setAttribute('failure.retryable', '${failure.retryable}');
       span.setAttribute('failure.message', failure.message);
-      // ignore: avoid_catches_without_on_clauses
       Error.throwWithStackTrace(error, stackTrace);
     } finally {
       span.end();
