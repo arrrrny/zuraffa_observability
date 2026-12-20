@@ -220,7 +220,8 @@ into unreachability (a GitHub runner died with "lost communication" after an
 hour; a 4-core pool host running a base repair was lost after ~4h). Push and PR
 runs therefore sweep only the changed scope, and the full 100% verdict is the
 weekly sharded job (4 shards, aggregated by `--aggregate-shards`). Never run an
-unsharded full sweep on a lane host; `--shard i/N` is the only full-sweep form.
+unsharded full sweep on a lane host; a sharded form (`--shard i/N`, or
+`--emit-shard-config i/N` + `--aggregate-shards`) is the only full-sweep form.
 <!-- local-ci:end -->
 
 <!-- test-concurrency:begin -->

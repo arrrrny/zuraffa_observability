@@ -11,9 +11,12 @@ on:
   workflow_dispatch:
 
 # Only the newest run per ref survives: a re-push cancels the superseded run.
+# The weekly sweep runs on refs/heads/master exactly like a push, so the event
+# name is part of the group and a scheduled run is neither cancelled by nor
+# cancelling a push run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 # Least privilege: the gate only reads the repository.
 permissions:
@@ -21,6 +24,9 @@ permissions:
 
 jobs:
   dart:
+    # The weekly run exists for the mutation backstop: keep its verdict
+    # readable instead of burying it under unrelated jobs.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -45,6 +51,9 @@ jobs:
 
   api:
     name: api.txt golden is current
+    # Same reason as `dart`: the api golden is red on master today, and a
+    # scheduled run must report the mutation verdict, not that failure.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -85,9 +94,11 @@ jobs:
       - name: Resolve dependencies
         run: dart pub get
 
-      # Sweeps the diff's scoped files, then fails closed below 100%.
+      # Sweeps the diff's scoped files, then fails closed below 100%. A PR
+      # touching the whole scope is the full sweep again (314 mutants), so the
+      # cap is the shard cap, not a smaller diff-sized one.
       - name: Mutation sweep and grade
-        timeout-minutes: 30
+        timeout-minutes: 90
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -104,7 +115,8 @@ jobs:
 
   # The full 100% gate, sharded so no runner carries all 314 mutants: 4 shards
   # of the scope, then one aggregate job that fails closed unless every shard
-  # reported at this commit and the union is the whole scope.
+  # reported at this commit and the union is the whole scope. The shard count
+  # is repeated in the matrix, the emit spec and --shards: change them together.
   mutation-full:
     name: 100% mutation gate (full, shard ${{ matrix.shard }}/4)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -112,6 +124,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Keep the count in step with the emit spec ("<i>/4") and with
+        # --shards 4 in mutation-aggregate.
         shard: [0, 1, 2, 3]
     steps:
       - name: Checkout
@@ -204,6 +218,8 @@ jobs:
       - name: Grade every shard together
         run: |
           set -euo pipefail
+          # --shards must equal the mutation-full matrix size and the emit
+          # spec's denominator.
           dart run zuraffa_mutation_gate:zmutation_gate \
             --aggregate-shards mutation-out \
             --shards 4 \
