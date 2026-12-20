@@ -212,6 +212,16 @@ What it cannot reproduce, and prints on startup instead of guessing:
 
 Canonical copy: `arrrrny/forklift` → `scripts/local_ci.sh` (reference:
 `docs/forklift-scripts.md`).
+
+**Mutation is CI's, and a full sweep is always sharded.** The 100% mutation gate
+is 314 mutants, and every mutant re-runs this repo's whole scoped test command:
+hours of all-core work on one host. That is enough to starve a constrained host
+into unreachability (a GitHub runner died with "lost communication" after an
+hour; a 4-core pool host running a base repair was lost after ~4h). Push and PR
+runs therefore sweep only the changed scope, and the full 100% verdict is the
+weekly sharded job (4 shards, aggregated by `--aggregate-shards`). Never run an
+unsharded full sweep on a lane host; a sharded form (`--shard i/N`, or
+`--emit-shard-config i/N` + `--aggregate-shards`) is the only full-sweep form.
 <!-- local-ci:end -->
 
 <!-- test-concurrency:begin -->
