@@ -1,0 +1,7 @@
+# Test runner defaults for every `dart test` in this repo.
+#
+# Fleet guard: a shared host runs the pool and several agents, so test
+# concurrency is capped at 2 (forklift#176: one un-capped run drove load to
+# 260). `.github/workflows/ci.yml` passes `-j 2` explicitly; this default
+# covers ad-hoc runs that pass no flag.
+concurrency: 2

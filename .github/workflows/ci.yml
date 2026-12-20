@@ -4,6 +4,11 @@ on:
   push:
     branches: [master]
   pull_request:
+  # The full 100% mutation sweep is weekly (and on demand): it costs hours on one
+  # host, so push/PR runs sweep only the changed scope (see the mutation job).
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
 
 # Only the newest run per ref survives: a re-push cancels the superseded run.
 concurrency:
@@ -58,8 +63,125 @@ jobs:
       - name: Public API summary matches the golden
         run: dart run api_summary --check --allow-non-public-types
 
+  # The PR/push gate: sweep only the scoped files the diff touches. A merge to
+  # master therefore sweeps almost nothing, and the base stays green instead of
+  # going red on every push and minting endless base repairs.
   mutation:
-    name: 100% mutation gate
+    name: 100% mutation gate (changed scope)
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The diff gate needs the base commit in history.
+          fetch-depth: 0
+
+      - name: Install Dart SDK
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+
+      - name: Resolve dependencies
+        run: dart pub get
+
+      # Sweeps the diff's scoped files, then fails closed below 100%.
+      - name: Mutation sweep and grade
+        timeout-minutes: 30
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          base="$BASE_SHA"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            # Local runs carry no GitHub base: cover the whole branch diff.
+            base="$(git merge-base origin/master HEAD 2>/dev/null || echo HEAD~1)"
+          fi
+          dart run zuraffa_mutation_gate:zmutation_gate \
+            --run mutation-scope.xml \
+            --changed-only --base "$base" --head HEAD \
+            --command-timeout 90
+
+  # The full 100% gate, sharded so no runner carries all 314 mutants: 4 shards
+  # of the scope, then one aggregate job that fails closed unless every shard
+  # reported at this commit and the union is the whole scope.
+  mutation-full:
+    name: 100% mutation gate (full, shard ${{ matrix.shard }}/4)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install Dart SDK
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+
+      - name: Resolve dependencies
+        run: dart pub get
+
+      - name: Emit this shard's scope
+        id: emit
+        run: |
+          set -euo pipefail
+          status=0
+          dart run zuraffa_mutation_gate:zmutation_gate \
+            --emit-shard-config "${{ matrix.shard }}/4" \
+            --command-timeout 90 \
+            --emit-out "shard-${{ matrix.shard }}.xml" || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -eq 3 ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "shard ${{ matrix.shard }}/4 owns no file: nothing to sweep"
+          else
+            exit "$status"
+          fi
+
+      - name: Sweep the shard
+        if: steps.emit.outputs.run == 'true'
+        timeout-minutes: 90
+        run: |
+          set -euo pipefail
+          rm -rf shard-out
+          mkdir -p shard-out
+          git rev-parse HEAD > shard-out/mutation-run.head
+          dart run zuraffa_mutation_gate:zmutation_gate \
+            --config "shard-${{ matrix.shard }}.xml" --list-scope \
+            > shard-out/mutation-shard-files
+          dart run mutation_test -f all -o shard-out "shard-${{ matrix.shard }}.xml"
+
+      - name: Grade the shard
+        if: always() && steps.emit.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          dart run zuraffa_mutation_gate:zmutation_gate \
+            --config "shard-${{ matrix.shard }}.xml" \
+            --report shard-out/mutation-test.xunit.xml \
+            --require-report
+
+      # The sweep mutates sources in place; never leave a shard's tree dirty.
+      - name: Restore the tree the sweep mutated
+        if: always()
+        run: dart run zuraffa_mutation_gate:zmutation_gate tree-guard --restore
+
+      - name: Upload the shard evidence
+        if: always() && steps.emit.outputs.run == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: shard-out
+          if-no-files-found: warn
+
+  mutation-aggregate:
+    name: 100% mutation gate (aggregate)
+    needs: [mutation-full]
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -73,7 +195,16 @@ jobs:
       - name: Resolve dependencies
         run: dart pub get
 
-      # Sweeps mutation-scope.xml, then fails closed below 100% killed.
-      - name: Mutation sweep and grade
-        timeout-minutes: 120
-        run: dart run zuraffa_mutation_gate:zmutation_gate --run mutation-scope.xml
+      - name: Download every shard's evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: mutation-out
+          pattern: mutation-shard-*
+
+      - name: Grade every shard together
+        run: |
+          set -euo pipefail
+          dart run zuraffa_mutation_gate:zmutation_gate \
+            --aggregate-shards mutation-out \
+            --shards 4 \
+            --expect-head "$GITHUB_SHA"
