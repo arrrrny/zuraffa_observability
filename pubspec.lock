@@ -509,10 +509,10 @@ packages:
     dependency: "direct overridden"
     description:
       name: xml
-      sha256: "0fe8cc98946def31cbcbc8734aa4067031e6f65ea3a78a508060bfed2200bfeb"
+      sha256: e50aca797a31e0cc84de6fad87088c28adc6ea9f0cc41528c4218024e2253f59
       url: "https://pub.dev"
     source: hosted
-    version: "7.1.0"
+    version: "7.2.0"
   yaml:
     dependency: transitive
     description:
@@ -549,9 +549,9 @@ packages:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_gate
-      sha256: bc2fd18ccad1c10cc3af92cce14e7f5d953bf45aa9ccbf0310202ba009c69c52
+      sha256: af5d7d94e5a37d6204c7e4010dd5448eccd4f9309e90f7fbba3f5c620c022c7b
       url: "https://pub.dev"
     source: hosted
-    version: "0.12.2"
+    version: "0.18.5"
 sdks:
   dart: ">=3.14.0 <4.0.0"
