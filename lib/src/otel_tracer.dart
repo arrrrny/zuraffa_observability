@@ -167,6 +167,12 @@ class OtelTracer implements TraceObserver {
   static APISpan? spanFromContext([Context? context]) =>
       (context ?? Context.current).span;
 
+  /// The dartastic tracer every span is created from.
+  ///
+  /// Falls back to dartastic's no-op API tracer while the SDK is not
+  /// initialized, so the hook and the tracer stay inert instead of throwing.
+  APITracer get tracer => _getTracer();
+
   // ---------------------------------------------------------------------------
   // Span lifecycle
   // ---------------------------------------------------------------------------
@@ -237,8 +243,9 @@ class OtelTracer implements TraceObserver {
   ///
   /// The span is active for the duration of [fn], meaning
   /// [currentTraceId] and [currentSpanId] will return its IDs while inside
-  /// [fn] — including in nested async execution, because activation is zone-scoped. The span is
-  /// ended automatically — with error status if [fn] throws.
+  /// [fn] — including in nested async execution, because activation is
+  /// zone-scoped. The span is ended automatically — with error status if
+  /// [fn] throws.
   ///
   /// ```dart
   /// final result = await OtelTracer.instance.trace(
