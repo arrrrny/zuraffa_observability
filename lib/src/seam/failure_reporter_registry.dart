@@ -84,10 +84,10 @@ class FailureReporterRegistry {
 
     try {
       await reporter.initialize();
-    } catch (e, stackTrace) {
+    } on Object catch (error, stackTrace) {
       _logger.severe(
         'Failed to initialize reporter ${reporter.id}',
-        e,
+        error,
         stackTrace,
       );
       rethrow;
@@ -106,8 +106,8 @@ class FailureReporterRegistry {
 
     try {
       await reporter.dispose();
-    } catch (e, stackTrace) {
-      _logger.warning('Error disposing reporter $id', e, stackTrace);
+    } on Object catch (error, stackTrace) {
+      _logger.warning('Error disposing reporter $id', error, stackTrace);
     }
 
     if (_reporters.isEmpty) {
@@ -150,10 +150,10 @@ class FailureReporterRegistry {
     for (final reporter in _reporters.values) {
       try {
         await reporter.dispose();
-      } catch (e, stackTrace) {
+      } on Object catch (error, stackTrace) {
         _logger.warning(
           'Error disposing reporter ${reporter.id}',
-          e,
+          error,
           stackTrace,
         );
       }

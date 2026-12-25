@@ -55,7 +55,7 @@ import 'package:dartastic_opentelemetry/dartastic_opentelemetry.dart'
 /// try {
 ///   await reserveInventory(productId);
 ///   span.end();
-/// } catch (e, st) {
+/// } on Object catch (e, st) {
 ///   OtelTracer.instance.endSpanWithError(span, e, st);
 /// }
 /// ```
@@ -63,17 +63,15 @@ import 'package:dartastic_opentelemetry/dartastic_opentelemetry.dart'
 /// ## Trace Context in Artifacts
 ///
 /// When [ArtifactPublisher] publishes an artifact, it calls
-/// [OtelTracer.currentTraceId] and [OtelTracer.currentSpanId] to stamp
-/// the active span context onto the artifact. This lets you navigate from
-/// any artifact in storage directly to the trace in Jaeger/Grafana.
+/// [OtelTracer.currentTraceId] and [OtelTracer.currentSpanId] to stamp the
+/// active span context onto the artifact. This lets you navigate from any
+/// artifact in storage directly to the trace in Jaeger/Grafana.
 ///
 /// ## Initialization
 ///
 /// [OtelTracer] becomes active automatically when [OtelFailureReporter]
 /// registers the global dartastic tracer provider during
 /// `ZuraffaObservability.enableOtelReporting`. No separate setup is required.
-/// Before that, every call is inert (dartastic's no-op API tracer), exactly as
-/// the pre-dartastic shim behaved.
 class OtelTracer implements TraceObserver {
   OtelTracer._();
 
@@ -101,14 +99,19 @@ class OtelTracer implements TraceObserver {
   /// `'4bf92f3577b34da6a3ce929d0e0e4736'`
   ///
   /// Used by [ArtifactPublisher] to stamp artifacts with the active trace ID
-  /// so you can cross-reference from storage back to the trace.
+  /// so you can cross-reference them from storage directly to the trace.
   @override
   String? get currentTraceId {
     try {
       final id = currentSpanContext?.traceId.toString();
       // Guard against the all-zeros invalid trace id
       return (id == null || RegExp(r'^0+$').hasMatch(id)) ? null : id;
-    } catch (_) {
+    } on Object catch (error, stackTrace) {
+      _logger.fine(
+        'OtelTracer span context read failed: $error',
+        error,
+        stackTrace,
+      );
       return null;
     }
   }
@@ -123,7 +126,12 @@ class OtelTracer implements TraceObserver {
     try {
       final id = currentSpanContext?.spanId.toString();
       return (id == null || RegExp(r'^0+$').hasMatch(id)) ? null : id;
-    } catch (_) {
+    } on Object catch (error, stackTrace) {
+      _logger.fine(
+        'OtelTracer span context read failed: $error',
+        error,
+        stackTrace,
+      );
       return null;
     }
   }
@@ -138,7 +146,12 @@ class OtelTracer implements TraceObserver {
     try {
       final spanContext = Context.current.spanContext;
       return (spanContext == null || !spanContext.isValid) ? null : spanContext;
-    } catch (_) {
+    } on Object catch (error, stackTrace) {
+      _logger.fine(
+        'OtelTracer span context read failed: $error',
+        error,
+        stackTrace,
+      );
       return null;
     }
   }
@@ -154,15 +167,15 @@ class OtelTracer implements TraceObserver {
   static APISpan? spanFromContext([Context? context]) =>
       (context ?? Context.current).span;
 
-  // ---------------------------------------------------------------------------
-  // Span lifecycle
-  // ---------------------------------------------------------------------------
-
   /// The dartastic tracer every span is created from.
   ///
   /// Falls back to dartastic's no-op API tracer while the SDK is not
   /// initialized, so the hook and the tracer stay inert instead of throwing.
   APITracer get tracer => _getTracer();
+
+  // ---------------------------------------------------------------------------
+  // Span lifecycle
+  // ---------------------------------------------------------------------------
 
   /// Start a new span as a child of the currently active context.
   ///
@@ -192,8 +205,12 @@ class OtelTracer implements TraceObserver {
         kind: kind,
         attributes: attributes,
       );
-    } catch (e) {
-      _logger.warning('OtelTracer.startSpan failed for "$name": $e');
+    } on Object catch (error, stackTrace) {
+      _logger.warning(
+        'OtelTracer.startSpan failed for "$name": $error',
+        error,
+        stackTrace,
+      );
       rethrow;
     }
   }
@@ -202,8 +219,8 @@ class OtelTracer implements TraceObserver {
   void endSpan(APISpan span) {
     try {
       span.end();
-    } catch (e) {
-      _logger.warning('OtelTracer.endSpan failed: $e');
+    } on Object catch (error, stackTrace) {
+      _logger.warning('OtelTracer.endSpan failed: $error', error, stackTrace);
     }
   }
 
@@ -213,17 +230,22 @@ class OtelTracer implements TraceObserver {
       span.setStatus(SpanStatusCode.Error, error.toString());
       span.recordException(error, stackTrace: stackTrace ?? StackTrace.current);
       span.end();
-    } catch (e) {
-      _logger.warning('OtelTracer.endSpanWithError failed: $e');
+    } on Object catch (error, stackTrace) {
+      _logger.warning(
+        'OtelTracer.endSpanWithError failed: $error',
+        error,
+        stackTrace,
+      );
     }
   }
 
   /// Attach a span to the current context and run [fn] within it.
   ///
-  /// The span is active for the duration of [fn], meaning [currentTraceId]
-  /// and [currentSpanId] will return its IDs while inside [fn] — including in
-  /// nested async execution, because activation is zone-scoped. The span is
-  /// ended automatically — with error status if [fn] throws.
+  /// The span is active for the duration of [fn], meaning
+  /// [currentTraceId] and [currentSpanId] will return its IDs while inside
+  /// [fn] — including in nested async execution, because activation is
+  /// zone-scoped. The span is ended automatically — with error status if
+  /// [fn] throws.
   ///
   /// ```dart
   /// final result = await OtelTracer.instance.trace(
@@ -253,8 +275,8 @@ class OtelTracer implements TraceObserver {
         final result = await fn();
         endSpan(span);
         return result;
-      } catch (e, st) {
-        endSpanWithError(span, e, st);
+      } on Object catch (error, stackTrace) {
+        endSpanWithError(span, error, stackTrace);
         rethrow;
       }
     });
@@ -280,8 +302,8 @@ class OtelTracer implements TraceObserver {
         final result = fn();
         endSpan(span);
         return result;
-      } catch (e, st) {
-        endSpanWithError(span, e, st);
+      } on Object catch (error, stackTrace) {
+        endSpanWithError(span, error, stackTrace);
         rethrow;
       }
     });
@@ -304,8 +326,8 @@ class OtelTracer implements TraceObserver {
   void addEvent(APISpan span, String name, {Attributes? attributes}) {
     try {
       span.addEventNow(name, attributes);
-    } catch (e) {
-      _logger.warning('OtelTracer.addEvent failed: $e');
+    } on Object catch (error, stackTrace) {
+      _logger.warning('OtelTracer.addEvent failed: $error', error, stackTrace);
     }
   }
 
@@ -313,8 +335,12 @@ class OtelTracer implements TraceObserver {
   void setAttribute(APISpan span, Attribute<Object> attribute) {
     try {
       span.addAttributes(Attributes.of({attribute.key: attribute.value}));
-    } catch (e) {
-      _logger.warning('OtelTracer.setAttribute failed: $e');
+    } on Object catch (error, stackTrace) {
+      _logger.warning(
+        'OtelTracer.setAttribute failed: $error',
+        error,
+        stackTrace,
+      );
     }
   }
 

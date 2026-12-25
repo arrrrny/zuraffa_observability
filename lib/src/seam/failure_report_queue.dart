@@ -94,8 +94,8 @@ class FailureReportQueue {
         _logger.info('Restored ${persisted.length} failure reports from disk');
         _flushAsync();
       }
-    } catch (e, stackTrace) {
-      _logger.warning('Failed to load persisted reports', e, stackTrace);
+    } on Object catch (error, stackTrace) {
+      _logger.warning('Failed to load persisted reports', error, stackTrace);
     } finally {
       _isInitialized = true;
     }
@@ -215,8 +215,8 @@ class FailureReportQueue {
           await store!.clear();
         }
       }
-    } catch (e, stackTrace) {
-      _logger.severe('Unexpected error during flush', e, stackTrace);
+    } on Object catch (error, stackTrace) {
+      _logger.severe('Unexpected error during flush', error, stackTrace);
       if (store != null && _queue.isNotEmpty) {
         await store!.save(_queue);
       }
@@ -239,11 +239,11 @@ class FailureReportQueue {
       try {
         await reporter.reportBatch(batch);
         return _SendOutcome.delivered;
-      } catch (e, stackTrace) {
+      } on Object catch (error, stackTrace) {
         _logger.warning(
           '${reporter.id} failed to report batch '
-          '(attempt ${attemptNumber + 1}): $e',
-          e,
+          '(attempt ${attemptNumber + 1}): $error',
+          error,
           stackTrace,
         );
 
