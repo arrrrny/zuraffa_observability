@@ -22,19 +22,21 @@ final class _UnreachableClient extends http.BaseClient {
 /// crash path).
 void main() {
   group('OtlpIncidentBundleExporter typed transport arm (issue #30)', () {
-    test('returns false and does not throw when the collector is unreachable',
-        () async {
-      final exporter = OtlpIncidentBundleExporter(
-        collectorBaseEndpoint: Uri.parse('http://collector:4318'),
-        serviceName: 'test',
-        httpClient: _UnreachableClient(),
-      );
-      addTearDown(exporter.dispose);
+    test(
+      'returns false and does not throw when the collector is unreachable',
+      () async {
+        final exporter = OtlpIncidentBundleExporter(
+          collectorBaseEndpoint: Uri.parse('http://collector:4318'),
+          serviceName: 'test',
+          httpClient: _UnreachableClient(),
+        );
+        addTearDown(exporter.dispose);
 
-      final bundle = ZfaIncidentBundleMockData.single();
-      final delivered = await exporter.upload(bundle); // must not throw
+        final bundle = ZfaIncidentBundleMockData.single();
+        final delivered = await exporter.upload(bundle); // must not throw
 
-      expect(delivered, isFalse);
-    });
+        expect(delivered, isFalse);
+      },
+    );
   });
 }

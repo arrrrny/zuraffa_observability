@@ -64,28 +64,33 @@ void main() {
       expect(registry.hasReporters, isFalse);
     });
 
-    test('unregister survives a throwing dispose and still unregisters', () async {
-      final registry = FailureReporterRegistry();
-      addTearDown(registry.dispose);
-      await registry.register(_Recorder('good'));
-      await registry.register(_ThrowingDispose(StateError('dispose down')));
+    test(
+      'unregister survives a throwing dispose and still unregisters',
+      () async {
+        final registry = FailureReporterRegistry();
+        addTearDown(registry.dispose);
+        await registry.register(_Recorder('good'));
+        await registry.register(_ThrowingDispose(StateError('dispose down')));
 
-      await registry.unregister('throwing-dispose');
+        await registry.unregister('throwing-dispose');
 
-      expect(registry.reporters.map((reporter) => reporter.id), ['good']);
-    });
+        expect(registry.reporters.map((reporter) => reporter.id), ['good']);
+      },
+    );
 
-    test('dispose survives a throwing reporter and still disposes the healthy one',
-        () async {
-      final registry = FailureReporterRegistry();
-      final good = _Recorder('good');
-      await registry.register(good);
-      await registry.register(_ThrowingDispose(StateError('dispose down')));
+    test(
+      'dispose survives a throwing reporter and still disposes the healthy one',
+      () async {
+        final registry = FailureReporterRegistry();
+        final good = _Recorder('good');
+        await registry.register(good);
+        await registry.register(_ThrowingDispose(StateError('dispose down')));
 
-      await registry.dispose(); // must not throw
+        await registry.dispose(); // must not throw
 
-      expect(good.disposed, isTrue);
-    });
+        expect(good.disposed, isTrue);
+      },
+    );
 
     test('a good reporter still receives a flushed batch', () async {
       final registry = FailureReporterRegistry();

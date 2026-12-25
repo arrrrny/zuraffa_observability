@@ -23,41 +23,47 @@ final class _Failing extends FailureReporter {
       throw StateError('backend down');
 }
 
-FailureReport makeReport() =>
-    FailureReport(failure: AppFailure.unexpected(message: 'boom'), timestamp: DateTime.now());
+FailureReport makeReport() => FailureReport(
+  failure: AppFailure.unexpected(message: 'boom'),
+  timestamp: DateTime.now(),
+);
 
 void main() {
   group('queue error arms (issue #30 typed clauses)', () {
-    test('a throwing store load still initializes the queue and yields no reports',
-        () async {
-      final queue = FailureReportQueue(
-        reporters: <FailureReporter>[_Failing()],
-        store: _ThrowingLoadStore(),
-        flushInterval: const Duration(hours: 1),
-      );
-      addTearDown(queue.dispose);
+    test(
+      'a throwing store load still initializes the queue and yields no reports',
+      () async {
+        final queue = FailureReportQueue(
+          reporters: <FailureReporter>[_Failing()],
+          store: _ThrowingLoadStore(),
+          flushInterval: const Duration(hours: 1),
+        );
+        addTearDown(queue.dispose);
 
-      await waitUntil(() => queue.isInitialized);
+        await waitUntil(() => queue.isInitialized);
 
-      expect(queue.isInitialized, isTrue);
-      expect(queue.length, 0);
-      await queue.flush();
-      expect(queue.length, 0);
-    });
+        expect(queue.isInitialized, isTrue);
+        expect(queue.length, 0);
+        await queue.flush();
+        expect(queue.length, 0);
+      },
+    );
 
-    test('a reporter that exhausts its policy is dropped, not retried forever',
-        () async {
-      final queue = FailureReportQueue(
-        reporters: <FailureReporter>[_Failing()],
-        retryPolicy: const NoRetryPolicy(),
-        flushInterval: const Duration(hours: 1),
-      );
-      addTearDown(queue.dispose);
+    test(
+      'a reporter that exhausts its policy is dropped, not retried forever',
+      () async {
+        final queue = FailureReportQueue(
+          reporters: <FailureReporter>[_Failing()],
+          retryPolicy: const NoRetryPolicy(),
+          flushInterval: const Duration(hours: 1),
+        );
+        addTearDown(queue.dispose);
 
-      queue.enqueue(makeReport());
-      await queue.flush();
+        queue.enqueue(makeReport());
+        await queue.flush();
 
-      expect(queue.length, 0);
-    });
+        expect(queue.length, 0);
+      },
+    );
   });
 }

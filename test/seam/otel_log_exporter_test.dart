@@ -762,23 +762,26 @@ void main() {
     });
 
     group('typed transport arms (issue #30)', () {
-      test('requeues the batch and doubles the backoff on a transport exception', () async {
-        final own = _RecordingClient()..throwOnSend = true;
-        final ownExporter = _exporterFor(
-          own,
-          maxBackoffInterval: const Duration(hours: 8),
-        );
-        addTearDown(ownExporter.dispose);
-        ownExporter.start();
-        await emit('x');
+      test(
+        'requeues the batch and doubles the backoff on a transport exception',
+        () async {
+          final own = _RecordingClient()..throwOnSend = true;
+          final ownExporter = _exporterFor(
+            own,
+            maxBackoffInterval: const Duration(hours: 8),
+          );
+          addTearDown(ownExporter.dispose);
+          ownExporter.start();
+          await emit('x');
 
-        final before = ownExporter.currentFlushInterval;
-        await ownExporter.flush();
+          final before = ownExporter.currentFlushInterval;
+          await ownExporter.flush();
 
-        expect(ownExporter.pendingCount, 1, reason: 'batch kept for retry');
-        expect(ownExporter.consecutiveFailures, 1);
-        expect(ownExporter.currentFlushInterval, before * 2);
-      });
+          expect(ownExporter.pendingCount, 1, reason: 'batch kept for retry');
+          expect(ownExporter.consecutiveFailures, 1);
+          expect(ownExporter.currentFlushInterval, before * 2);
+        },
+      );
     });
   });
 }

@@ -9,12 +9,15 @@ import 'package:zuraffa_observability/zuraffa_observability.dart';
 /// typed clause instead of swallowing it.
 void main() {
   group('OtelTracer typed error arms (issue #30)', () {
-    test('accessors return null without an active span instead of throwing', () {
-      final tracer = OtelTracer.instance;
-      expect(tracer.currentTraceId, isNull);
-      expect(tracer.currentSpanId, isNull);
-      expect(tracer.currentSpanContext, isNull);
-    });
+    test(
+      'accessors return null without an active span instead of throwing',
+      () {
+        final tracer = OtelTracer.instance;
+        expect(tracer.currentTraceId, isNull);
+        expect(tracer.currentSpanId, isNull);
+        expect(tracer.currentSpanContext, isNull);
+      },
+    );
 
     test('trace() propagates the failure through the typed clause', () async {
       await expectLater(
