@@ -1,3 +1,7 @@
+## 8.0.0-dev.66 - 2026-12-25
+
+8.0.0-dev.66 train line (core/codegen/zuraffa/flutter dev.66), zorphy 3.11.4, mutation_gate 0.19.0, mutation_test 2.0.7, zuraffa_ci 1.5.8.
+
 ## 8.0.0-dev.63 - 2026-12-23
 
 dev.63 release: zorphy 3.11.2, zuraffa_ci 1.5.7, mutation_test 2.0.5, mutation_gate 0.18.7
