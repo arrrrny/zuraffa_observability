@@ -59,14 +59,22 @@ class FailureReportStore {
       ];
       await temp.writeAsString(jsonEncode(encoded), flush: true);
       await temp.rename(filePath);
-    } catch (e, stackTrace) {
-      // A half-written sidecar is never the payload: drop it, keep the file.
-      try {
-        if (await temp.exists()) await temp.delete();
-      } catch (_) {
-        // Best-effort cleanup; the original failure is already logged.
-      }
-      _logger.warning('Failed to persist failure reports', e, stackTrace);
+    } on FileSystemException catch (error, stackTrace) {
+      await _deleteSafely(temp);
+      _logger.warning('Failed to persist failure reports', error, stackTrace);
+    } on Object catch (error, stackTrace) {
+      await _deleteSafely(temp);
+      _logger.warning('Failed to persist failure reports', error, stackTrace);
+    }
+  }
+
+  /// Best-effort removal of a sidecar; a cleanup failure must not mask the
+  /// original error, so it is logged and swallowed.
+  Future<void> _deleteSafely(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } on Object catch (error, stackTrace) {
+      _logger.warning('Failed to remove temporary sidecar', error, stackTrace);
     }
   }
 
@@ -98,10 +106,24 @@ class FailureReportStore {
         );
       }
       return reports;
-    } catch (e, stackTrace) {
+    } on FileSystemException catch (error, stackTrace) {
+      _logger.warning(
+        'Failed to load persisted failure reports (io)',
+        error,
+        stackTrace,
+      );
+      return const <FailureReport>[];
+    } on FormatException catch (error, stackTrace) {
+      _logger.warning(
+        'Failed to parse persisted failure reports',
+        error,
+        stackTrace,
+      );
+      return const <FailureReport>[];
+    } on Object catch (error, stackTrace) {
       _logger.warning(
         'Failed to load persisted failure reports',
-        e,
+        error,
         stackTrace,
       );
       return const <FailureReport>[];
@@ -113,10 +135,16 @@ class FailureReportStore {
     try {
       final file = File(filePath);
       if (await file.exists()) await file.delete();
-    } catch (e, stackTrace) {
+    } on FileSystemException catch (error, stackTrace) {
       _logger.warning(
         'Failed to clear the failure report store',
-        e,
+        error,
+        stackTrace,
+      );
+    } on Object catch (error, stackTrace) {
+      _logger.warning(
+        'Failed to clear the failure report store',
+        error,
         stackTrace,
       );
     }

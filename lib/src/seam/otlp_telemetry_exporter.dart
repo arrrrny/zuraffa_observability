@@ -155,8 +155,24 @@ final class OtlpTelemetryExporter implements TelemetrySpanExporter {
         'OTLP export to $endpoint failed: '
         '${response.statusCode} - ${response.body}',
       );
-    } catch (e) {
-      _logger.warning('OTLP export to $endpoint failed: $e');
+    } on TimeoutException catch (error, stackTrace) {
+      _logger.warning(
+        'OTLP export to $endpoint timed out after $requestTimeout: $error',
+        error,
+        stackTrace,
+      );
+    } on http.ClientException catch (error, stackTrace) {
+      _logger.warning(
+        'OTLP export to $endpoint failed: $error',
+        error,
+        stackTrace,
+      );
+    } on Object catch (error, stackTrace) {
+      _logger.warning(
+        'OTLP export to $endpoint failed: $error',
+        error,
+        stackTrace,
+      );
     }
     return false;
   }

@@ -235,8 +235,10 @@ class OtelLogExporter {
       } else {
         ok = true;
       }
-    } catch (e) {
-      _logger.warning('OTel log export failed: $e');
+    } on http.ClientException catch (error, stackTrace) {
+      _logger.warning('OTel log export failed: $error', error, stackTrace);
+    } on Object catch (error, stackTrace) {
+      _logger.warning('OTel log export failed: $error', error, stackTrace);
     }
 
     if (ok) {

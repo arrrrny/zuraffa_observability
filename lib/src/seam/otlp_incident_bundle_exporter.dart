@@ -76,9 +76,24 @@ final class OtlpIncidentBundleExporter implements IncidentBundleExporter {
         'OTLP incident bundle upload to $_logsEndpoint failed: '
         '${response.statusCode} - ${response.body}',
       );
-    } catch (e) {
+    } on TimeoutException catch (error, stackTrace) {
       _logger.warning(
-        'OTLP incident bundle upload to $_logsEndpoint failed: $e',
+        'OTLP incident bundle upload to $_logsEndpoint timed out after '
+        '$requestTimeout: $error',
+        error,
+        stackTrace,
+      );
+    } on http.ClientException catch (error, stackTrace) {
+      _logger.warning(
+        'OTLP incident bundle upload to $_logsEndpoint failed: $error',
+        error,
+        stackTrace,
+      );
+    } on Object catch (error, stackTrace) {
+      _logger.warning(
+        'OTLP incident bundle upload to $_logsEndpoint failed: $error',
+        error,
+        stackTrace,
       );
     }
     return false;
