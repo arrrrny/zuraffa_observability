@@ -98,16 +98,48 @@ jobs:
           dart pub global activate zuraffa_ci 1.4.0
           echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
 
-      # The floor lives in .coverage-floor: raise it when coverage improves,
-      # never lower it to turn a red gate green.
+      # The floor lives in coverage-floor.txt: raise it when coverage improves,
+      # never lower it to turn a red gate green. Fail-closed: the step also
+      # rejects a missing/empty lcov and a vacuous (0-line) measurement, which
+      # zci 1.4.0 otherwise reports as a pass (percent forced to 100).
       - name: Line coverage floor
         run: |
+          set -euo pipefail
+          LCOV="${RUNNER_TEMP:-/tmp}/lcov.info"
+          REPORT="${RUNNER_TEMP:-/tmp}/zci-coverage-report.json"
+          set +e
           zci coverage \
-            --floor-file .coverage-floor \
+            --floor-file coverage-floor.txt \
             --test-concurrency 2 \
-            --lcov "${RUNNER_TEMP:-/tmp}/lcov.info" \
-            --progress json \
-            --progress-file "${RUNNER_TEMP:-/tmp}/zci-coverage-status.json"
+            --lcov "$LCOV" \
+            --json \
+            > "$REPORT"
+          ZCI_EXIT=$?
+          set -e
+          # Below floor (1), red suite (3), usage (2): any non-zero zci exit fails.
+          if [ "$ZCI_EXIT" -ne 0 ]; then
+            echo "coverage: FAIL — gate did not pass (zci exit $ZCI_EXIT)"
+            exit "$ZCI_EXIT"
+          fi
+          # zci exited 0: require a parseable JSON report (a missing/unreadable
+          # report is an unknown measurement, which must fail closed).
+          if ! jq -e 'has("vacuous") and has("lines")' "$REPORT" >/dev/null 2>&1; then
+            echo "coverage: FAIL — no parseable zci JSON report"
+            exit 1
+          fi
+          # Fail closed on a vacuous measurement: zci 1.4.0 exits 0 and forces
+          # percent to 100 when 0 executable lines are measured under lib/.
+          if jq -e '(.vacuous == true) or (.lines == 0)' "$REPORT" >/dev/null 2>&1; then
+            echo "coverage: FAIL — vacuous measurement (0 executable lines under lib/); total==0 must fail"
+            exit 1
+          fi
+          # Require the lcov to exist and carry coverage records (missing lcov
+          # or empty total fails closed).
+          if [ ! -s "$LCOV" ] || ! grep -q '^DA:' "$LCOV"; then
+            echo "coverage: FAIL — lcov.info missing, empty, or total == 0"
+            exit 1
+          fi
+          echo "coverage: PASS — lib/ at/above coverage-floor.txt, lcov total > 0"
 
   api:
     name: api.txt golden is current

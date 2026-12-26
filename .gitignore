@@ -1,5 +1,7 @@
 # Build state — machine-local, churns on every pub get / test run.
 .dart_tool/
+# Coverage output (`dart test --coverage=coverage`)
+coverage/
 # Mutation gate output
 mutation-out/
 .zread/
