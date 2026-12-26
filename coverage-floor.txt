@@ -1,0 +1,14 @@
+# Line-coverage floor for `zci coverage` (the package's own lib/),
+# ratchet-only. Tracks arrrrny/zuraffa#2510 / issue #31.
+#
+# Exact measured line coverage of lib/ over the full `dart test -j 2` suite,
+# truncated to 2 decimals, measured 2026-12-26 with zci 1.4.0 on linux-x64
+# (Dart 3.14.0): 1058 / 1198 lines = 88.31%.
+# Pure-Dart coverage is platform-independent; ubuntu-latest (CI) grades this
+# same all-host default bare number. Base commit c64461a — this PR changes no
+# lib/ or test/ files, so the measured coverage is representative.
+#
+# Raise the number when coverage improves; never lower it to make a red gate
+# green. The CI step fails closed if lcov.info is missing/empty, the
+# measurement is vacuous (0 lines), or coverage falls below this floor.
+88.31
