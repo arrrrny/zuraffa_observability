@@ -24,30 +24,18 @@ permissions:
 
 jobs:
   dart:
-    # The weekly run exists for the mutation backstop: keep its verdict
-    # readable instead of burying it under unrelated jobs.
+    # The standardized pure-Dart gate, from the SHA-pinned zuraffa_ci reusable
+    # workflow (v1.5.7): format/analyze/manifest-check/file-length-check, then
+    # test (-j 2, the shared-host cap). The reusable workflow resolves
+    # zuraffa_ci from the caller's dev_dependencies, so CI runs the repo's own
+    # engine. The weekly skip keeps the mutation backstop verdict readable.
+    # Repo-specific jobs (proof, coverage, api, mutation, mutation-full,
+    # mutation-aggregate) stay below unchanged.
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Install Dart SDK
-        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
-        with:
-          sdk: stable
-
-      - name: Resolve dependencies
-        run: dart pub get
-
-      - name: Verify formatting
-        run: dart format --set-exit-if-changed lib test
-
-      - name: Analyze
-        run: dart analyze --fatal-infos lib test
-
-      - name: Test
-        run: dart test -j 2
+    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@b104cb46db9ba942a1c5b1728276f7532f0b2d0f
+    with:
+      manifest-profile: kernel
+      test-concurrency: 2
 
   proof:
     name: boundary proof and TDD evidence
