@@ -1,72 +1,54 @@
-# zuraffa_observability
+# zuraffa_observability Example
 
-OpenTelemetry-based tracing, failure reporting and telemetry hooks for Zuraffa
-apps. The OTel base is `dartastic_opentelemetry`; the span/attribute/context
-value types are re-exported from this package so you never import an OTel
-package directly.
+Pub.dev-compliant, offline, self-verifying runnable example for
+`zuraffa_observability`. It exercises all **57** package symbols plus all **17**
+sealed `dartastic_opentelemetry` facade re-exports without importing
+`dartastic_opentelemetry` directly.
 
-## Enable OTLP reporting
+## Run
 
-```dart
-import 'package:zuraffa_observability/zuraffa_observability.dart';
-
-Future<void> main() async {
-  await enableOtelReporting(
-    endpoint: 'http://localhost:4318',
-    serviceName: 'my-service',
-  );
-
-  final tracer = OtelTracer.instance;
-  final span = tracer.startSpan('checkout');
-  try {
-    // ... do work ...
-  } finally {
-    span.end();
-  }
-}
+```bash
+cd example
+dart pub get
+dart format --output=none --set-exit-if-changed .
+dart analyze --fatal-infos
+dart run
 ```
 
-## Capture a span in a test
+All telemetry exports run against in-memory exporters and an ephemeral loopback
+`HttpServer.bind(InternetAddress.loopbackIPv4, 0)`. No external collector or
+credentials are required.
+
+## Feature × Public Surface × Assertion Matrix
+
+| ID | Feature Area | Public Surface | Core Assertions | Status |
+| -- | ------------ | -------------- | --------------- | ------ |
+| REQ-01 | Facade, Module & Sealed OTel Re-exports | `ZuraffaObservability`, `ObservabilityModule`, `classifyObservabilityFailure`, `ObservabilityPort` + 17 OTel re-exports | No direct `dartastic_opentelemetry` dep; all 17 OTel types resolve via facade; idempotent `init`/`installGlobalErrorCapture`/`ObservabilityModule` lifecycle | PASS |
+| REQ-02 | Tracer, Adapter, Reporter & Capture | `OtelAdapter`, `OtelFailureReporter`, `OtelTracer`, `otelTracerProvider`, `initializeOtelForCapture`, `SimulationSpanCapture`, `SpanSnapshot`, `TelemetrySpan`, `TraceObserver`, `NoOpTraceObserver` | Nested spans, attributes, error status, `SimulationSpanCapture` reset, `NoOpTraceObserver` safety, active-span-less reporter call | PASS |
+| REQ-03 | Port Seams & Concrete Adapters | `FailureReportingPort`, `SpanExportPort`, `LogExportPort`, `IncidentBundleUploadPort`, `RegistryFailureReportingPort`, `ExporterSpanExportPort`, `OtelLogExportPort`, `ExporterIncidentBundleUploadPort`, `PortFailureReporter` | All concrete adapters return typed `Result` values; HTTP 500 maps to `Err` | PASS |
+| REQ-04 | Failure Queue, Store, Registry & Retry | `FailureReport`, `FailureReporter`, `FailureReportQueue`, `FailureReportStore`, `FailureReporterRegistry`, `ReportRetryPolicy`, `ExponentialBackoffRetryPolicy`, `FixedIntervalRetryPolicy`, `NoRetryPolicy` | All 3 retry policies, reporter isolation, empty flush, file store persistence | PASS |
+| REQ-05 | OTLP HTTP Exporters & Flight Recorder | `OtelLogExporter`, `ZuraffaLogLevel`, `OtlpTelemetryExporter`, `OtlpIncidentBundleExporter`, `IncidentBundleExporter`, `FlightRecorderUploader` | Empty flush skips POST; `/v1/traces`, `/v1/metrics`, `/v1/logs` payloads validated; HTTP 500 returns `Err` | PASS |
+| REQ-06 | v8 Scraper Telemetry & Cost | `ZfaCostSnapshot`, `ScraperFailureKind`, `ScraperFailure`, `ScraperTelemetry`, `TelemetrySpanExporter`, `InMemoryTelemetrySpanExporter`, `SellerChannel`, `PageType`, `CacheResult`, `Freshness`, `RetryAttempt` | Causal onion spans, retry + exactly-once cost accounting, full failure taxonomy | PASS |
+| REQ-07 | Middleware & Redaction Policy | `OtelTelemetryMiddleware`, `RedactionTrustPolicy`, `TelemetryRedaction` | Middleware traces `Ok`/`Err` without altering return values; secrets redacted under strict & standard policies | PASS |
+| REQ-08 | ZikZak Telemetry Fixture | `ZikZakPrice`, `ZikZakCacheEntry`, `ZikZakTelemetryStep`, `ZikZakTelemetryFixture`, `runZikZakPriceHydration` | Built-in & custom fixture replay; expired cache triggers hydrate + patch commit receipt | PASS |
+
+## Known Gaps & Workarounds
+
+None.
+
+## Flutter Binding-Zone Ordering Note
+
+In Flutter apps, fork the guarded capture zone **before** calling
+`WidgetsFlutterBinding.ensureInitialized()`, then run initialization and
+`runApp` inside that zone:
 
 ```dart
-import 'package:zuraffa_observability/zuraffa_observability.dart';
-
-void main() {
-  initializeOtelForCapture();
-  // run code under test, then assert on the captured SimulationSpanCapture.
-}
+final obs = ZuraffaObservability();
+final captureZone = await obs.installGlobalErrorCapture(
+  reportUncaughtAsSpan: true,
+);
+await captureZone.run(() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const MyApp());
+});
 ```
-
-## Report uncaught errors as spans
-
-Fork the guarded capture zone **before** the Flutter binding is first touched,
-then run the whole boot inside it. `installGlobalErrorCapture()` records the
-zone it returns, and `runApp` must mount in that same zone:
-
-```dart
-import 'package:flutter/widgets.dart';
-import 'package:zuraffa_observability/zuraffa_observability.dart';
-
-Future<void> main() async {
-  // Fork FIRST — ahead of any ensureInitialized (explicit, or implicit via
-  // dotenv.load() / Hive.initFlutter()), so the binding is created inside the
-  // zone `runApp` will run in.
-  final captureZone = await ZuraffaObservability.installGlobalErrorCapture(
-    reportUncaughtAsSpan: true,
-  );
-
-  await captureZone.run(() async {
-    WidgetsFlutterBinding.ensureInitialized(); // idempotent; inside the zone
-    runApp(const MyApp());
-  });
-}
-```
-
-> **Binding-zone ordering rule:** the Flutter binding must be initialized
-> inside the zone `runApp` runs in. `ensureInitialized()` records `Zone.current`
-> (`BindingBase._debugBindingZone`) and `runApp` (via `_runWidget`) asserts
-> against it; calling
-> `ensureInitialized()` in the root zone and then mounting in the capture zone
-> yields `Zone mismatch.` per boot (debug-only, routed as a `failure.*` span —
-> the failure behind zik_zak#1031). Keep `ensureInitialized()` — and every other
-> binding touch — inside the guarded zone.
