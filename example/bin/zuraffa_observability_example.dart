@@ -102,7 +102,9 @@ final class _FakeIncidentExporter implements IncidentBundleExporter {
 
 Future<void> _runReq01(OtelAdapter adapter) async {
   // Verify pubspec does not directly depend on dartastic_opentelemetry.
-  final pubspec = File('pubspec.yaml').readAsStringSync();
+  final pubspec = File(
+    '${File.fromUri(Platform.script).parent.parent.path}/pubspec.yaml',
+  ).readAsStringSync();
   _check(
     !pubspec.contains('dartastic_opentelemetry'),
     'example/pubspec.yaml must not list dartastic_opentelemetry directly',
