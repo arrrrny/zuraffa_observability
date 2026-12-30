@@ -216,6 +216,7 @@ package:zuraffa_observability/zuraffa_observability.dart:
     reset (method: Future<void> Function())
     unregister (method: Future<void> Function(String))
   FailureReportingPort (class extends Object implements ObservabilityPort, abstract, interface):
+    id (getter: String)
     reportFailure (method: Future<Result<void, AppFailure>> Function(AppFailure, {Map<String, String>? attributes, required ZfaContext context, StackTrace? stackTrace}))
   FixedIntervalRetryPolicy (class extends ReportRetryPolicy):
     new (const constructor: FixedIntervalRetryPolicy Function({Duration interval = Duration(seconds: 5), int maxRetries = 3}))
@@ -247,8 +248,10 @@ package:zuraffa_observability/zuraffa_observability.dart:
   IncidentBundleExporter (class extends Object, abstract, interface):
     upload (method: Future<bool> Function(ZfaIncidentBundle))
   IncidentBundleUploadPort (class extends Object implements ObservabilityPort, abstract, interface):
+    id (getter: String)
     uploadIncidentBundle (method: Future<Result<void, AppFailure>> Function(ZfaIncidentBundle, {required ZfaContext context}))
   LogExportPort (class extends Object implements ObservabilityPort, abstract, interface):
+    id (getter: String)
     flushLogs (method: Future<Result<void, AppFailure>> Function({required ZfaContext context}))
     startLogExport (method: Future<Result<void, AppFailure>> Function({required ZfaContext context}))
     stopLogExport (method: Future<Result<void, AppFailure>> Function({required ZfaContext context}))
@@ -365,6 +368,7 @@ package:zuraffa_observability/zuraffa_observability.dart:
     dispose (method: Future<void> Function())
     initialize (method: Future<void> Function())
     reportBatch (method: Future<void> Function(List<FailureReport>))
+    shouldReport (method: bool Function(AppFailure))
   OtelLogExportPort (class extends Object implements LogExportPort, final):
     new (constructor: OtelLogExportPort Function(OtelLogExporter))
     exporter (getter: OtelLogExporter)
@@ -458,7 +462,10 @@ package:zuraffa_observability/zuraffa_observability.dart:
     context (getter: ZfaContext)
     id (getter: String)
     port (getter: FailureReportingPort)
+    dispose (method: Future<void> Function())
+    initialize (method: Future<void> Function())
     reportBatch (method: Future<void> Function(List<FailureReport>))
+    shouldReport (method: bool Function(AppFailure))
   RedactionTrustPolicy (enum):
     standard (enum constant: RedactionTrustPolicy)
     strict (enum constant: RedactionTrustPolicy)
@@ -548,6 +555,7 @@ package:zuraffa_observability/zuraffa_observability.dart:
     timestamp (getter: DateTime)
     toString (method: String Function())
   SpanExportPort (class extends Object implements ObservabilityPort, abstract, interface):
+    id (getter: String)
     exportSpan (method: Future<Result<void, AppFailure>> Function(TelemetrySpan, {required ZfaContext context}))
   SpanId (class extends Object):
     invalidSpanId (static getter: SpanId)
@@ -813,20 +821,20 @@ package:http/src/client.dart (^1.6.0):
   Client (referenced)
 package:logging/src/level.dart (^1.3.0):
   Level (referenced)
-package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.51):
+package:zuraffa_core/src/durable/module/zfa_module.dart (^8.0.0-dev.72):
   ZfaBootstrapBuilder (referenced)
   ZfaModule (referenced)
-package:zuraffa_core/src/durable/observability/zfa_flight_recorder.dart (^8.0.0-dev.51):
+package:zuraffa_core/src/durable/observability/zfa_flight_recorder.dart (^8.0.0-dev.72):
   ZfaFlightRecorder (referenced)
-package:zuraffa_core/src/durable/observability/zfa_incident_bundle.dart (^8.0.0-dev.51):
+package:zuraffa_core/src/durable/observability/zfa_incident_bundle.dart (^8.0.0-dev.72):
   ZfaIncidentBundle (referenced)
-package:zuraffa_core/src/durable/store/zfa_type_registry.dart (^8.0.0-dev.51):
+package:zuraffa_core/src/durable/store/zfa_type_registry.dart (^8.0.0-dev.72):
   ZfaTypeRegistry (referenced)
-package:zuraffa_core/src/runtime/context/zfa_context.dart (^8.0.0-dev.51):
+package:zuraffa_core/src/runtime/context/zfa_context.dart (^8.0.0-dev.72):
   ZfaContext (referenced)
-package:zuraffa_core/src/runtime/failure/app_failure.dart (^8.0.0-dev.51):
+package:zuraffa_core/src/runtime/failure/app_failure.dart (^8.0.0-dev.72):
   AppFailure (referenced)
-package:zuraffa_core/src/runtime/failure/result.dart (^8.0.0-dev.51):
+package:zuraffa_core/src/runtime/failure/result.dart (^8.0.0-dev.72):
   Result (referenced)
-package:zuraffa_core/src/runtime/pipeline/zfa_middleware.dart (^8.0.0-dev.51):
+package:zuraffa_core/src/runtime/pipeline/zfa_middleware.dart (^8.0.0-dev.72):
   ZfaMiddleware (referenced)
