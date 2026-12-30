@@ -62,7 +62,7 @@ jobs:
 
       - name: Install zfa
         run: |
-          dart pub global activate zuraffa_codegen 8.0.0-dev.51
+          dart pub global activate zuraffa_codegen 8.0.0-dev.71
           echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
 
       - name: Boundary proof
