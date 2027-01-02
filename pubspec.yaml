@@ -1,6 +1,6 @@
 name: zuraffa_observability
 description: OpenTelemetry capability for Zuraffa - tracer, failure reporter, v8 scraper telemetry (intents, cache freshness, patches, scraper cost), and the simulation span capture (optional companion package; issue #1661).
-version: 8.0.0-dev.72
+version: 8.0.0-dev.82
 homepage: https://zuraffa.com
 repository: https://github.com/arrrrny/zuraffa_observability
 issue_tracker: https://github.com/arrrrny/zuraffa_observability/issues
@@ -15,12 +15,12 @@ dependencies:
   # dev.34 is RETRACTED on pub.dev; the floor tracks the published v8 line.
   # dev.41 is the first release carrying ZfaFlightRecorder/ZfaIncidentBundle
   # (zuraffa_core#351), which the crash-bundle uploader imports.
-  zuraffa_core: ^8.0.0-dev.72
+  zuraffa_core: ^8.0.0-dev.82
 
 dev_dependencies:
-  zuraffa_ci: ^1.5.14
+  zuraffa_ci: ^1.5.16
   api_summary: ^1.3.1
   lints: ^6.1.0
-  zuraffa_mutation_test: ^2.0.11
+  zuraffa_mutation_test: ^2.0.13
   test: ^1.33.0
-  zuraffa_mutation_gate: ^0.20.2
+  zuraffa_mutation_gate: ^0.20.7

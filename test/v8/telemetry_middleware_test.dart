@@ -156,23 +156,21 @@ void main() {
     expect(port.reports, isEmpty);
   });
 
-  test('a raw throw is classified, reported and rethrown unchanged', () async {
+  test('a raw Exception is classified, reported, and returned as Err by ZfaPipeline', () async {
     final port = _RecordingFailurePort();
     final timeout = TimeoutException('too slow');
     final classified = AppFailure.timeout(message: 'too slow');
 
-    await expectLater(
-      run(
-        middleware(
-          failurePort: port,
-          classifier: (error, stackTrace) =>
-              error is TimeoutException ? classified : null,
-        ),
-        handler: (_, _) async => throw timeout,
+    final result = await run(
+      middleware(
+        failurePort: port,
+        classifier: (error, stackTrace) =>
+            error is TimeoutException ? classified : null,
       ),
-      throwsA(same(timeout)),
+      handler: (_, _) async => throw timeout,
     );
 
+    expect(result.errorOrNull, isA<TimeoutFailure>());
     final attributes = exporter.spans.single.attributes;
     expect(attributes['status'], 'error');
     expect(attributes['failure.kind'], 'timeout');
